@@ -1,0 +1,42 @@
+{
+  "brand": {
+    "seriesName": "SRAVANI",
+    "endCard": "Follow for more.",
+    "accent": "cyan",
+    "burnCaptions": "low",
+    "template": "sketch",
+    "watermark": null
+  },
+  "languages": ["en"],
+  "voice": {
+    "model": "eleven_v4",
+    "stability": 0.5,
+    "similarityBoost": 0.75,
+    "seed": 59,
+    "voices": {
+      "en": {"id": "VOICE_ID_NOT_SET", "name": "Not set yet"},
+      "hi": {"id": "VOICE_ID_NOT_SET", "name": "Not set yet"},
+      "te": {"id": "VOICE_ID_NOT_SET", "name": "Not set yet"}
+    }
+  },
+  "audio": {
+    "music": "pad",
+    "musicGainDb": -16,
+    "targetLufs": -14
+  },
+  "youtube": {
+    "privacyStatus": "private",
+    "publishAfterHours": null,
+    "categoryId": "27",
+    "containsSyntheticMedia": true,
+    "notifySubscribers": false,
+    "uploadCaptions": true,
+    "channels": {
+      "en": {"channelId": null, "playlistId": null, "handle": null},
+      "hi": {"channelId": null, "playlistId": null, "handle": null},
+      "te": {"channelId": null, "playlistId": null, "handle": null}
+    }
+  },
+  "llm": {"provider": "anthropic", "model": "none", "effort": "high"},
+  "mode": "review"
+}

@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules
+*.tsbuildinfo
+
+# Finished videos and previews
+out/
+
+# Recorded voice takes: they cost credits. Keep them; they are only too large and too private for a public repository.
+.cache/
+
+# Raw footage and recordings
+/footage/
+
+.DS_Store
+.idea/
+.vscode/
