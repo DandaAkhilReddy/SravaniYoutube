@@ -76,9 +76,15 @@ def network(small, folder):
     return op.add(op.depth_to_space(x, 'depth_first', 4), resized(small, height * 4, width * 4, 'nearest'))
 
 
-def average(x, size, stride=1):
-    edge = (size - 1) // 2 if stride == 1 else 0
-    return op.avg_pool(x, [stride, stride], [edge, edge], [edge, edge], [size, size], True)
+def average(x, size):
+    # Down the columns and then along the rows: the same average, for a fraction of the work.
+    edge = (size - 1) // 2
+    x = op.avg_pool(x, [1, 1], [edge, 0], [edge, 0], [size, 1], True)
+    return op.avg_pool(x, [1, 1], [0, edge], [0, edge], [1, size], True)
+
+
+def shrunk(x, times):
+    return op.avg_pool(x, [times, times], [0, 0], [0, 0], [times, times], True)
 
 
 def build(folder, width, height):
@@ -87,7 +93,7 @@ def build(folder, width, height):
     big = network(resized(x, round(height * SHARE), round(width * SHARE)), folder)
     luma = np.array([0.299, 0.587, 0.114], np.float32).reshape(1, 3, 1, 1)
     for turn in range(2):
-        lost = op.subtract(x, average(big, TIMES, TIMES))
+        lost = op.subtract(x, shrunk(big, TIMES))
         light = op.reduce_sum(op.multiply(lost, luma), np.array([1], np.int64), True)
         back = op.multiply(op.sign(light), op.relu(op.subtract(op.abs(light), np.float32(FAINT))))
         if turn == 0:
