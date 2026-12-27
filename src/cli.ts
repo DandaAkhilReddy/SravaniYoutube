@@ -302,6 +302,29 @@ program
   });
 
 program
+  .command('reel')
+  .description('Make a video cut from camera footage, from its plan in content/reels/<name>.json. SPENDS ElevenLabs credits unless --silent or --cached')
+  .argument('<name>', 'the plan, without .json')
+  .option('--silent', 'a free preview: the edit with its captions and beat, without a voice, in out/reels/<name>/preview/')
+  .option('--cached', 'use the voice already recorded for these words and fail if there is none: free, for editing again')
+  .option('-f, --frames <list>', 'only draw these frames, as pictures', parseFrames)
+  .action(async (name: string, options: {silent?: boolean; cached?: boolean; frames?: number[]}) => {
+    if (options.silent && options.cached) throw new Error('Use either --silent or --cached, not both');
+    const {loadConfig} = await import('./pipeline/config');
+    const {loadReel, makeReel} = await import('./footage/make');
+    const config = loadConfig();
+    const voice = options.silent ? 'silent' : options.cached ? 'cached' : 'tts';
+    if (voice !== 'silent') requireVoice(config, [loadReel(name).language]);
+    if (voice === 'tts' && options.frames) throw new Error('Pictures never pay for a voice: add --silent or --cached');
+    const started = Date.now();
+    const result = await makeReel({name, voice, config, ...(options.frames ? {frames: options.frames} : {}), onStage: (stage) => console.log(`[reel] ${stage}`), onProgress: progress('reel')});
+    for (const check of result.checks) console.log(`  ok   ${check}`);
+    if (result.credits !== null) console.log(`[reel] the voice cost ${result.credits} credits`);
+    for (const file of [...result.stills, result.video, result.withoutMusic, result.captions]) if (file) console.log(path.relative(process.cwd(), file));
+    console.log(`[reel] done in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  });
+
+program
   .command('credits')
   .description('Show how many ElevenLabs credits are left this period')
   .action(async () => {

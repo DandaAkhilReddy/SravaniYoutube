@@ -10,7 +10,7 @@ Makes the channel's videos: a storyboard goes in, a finished vertical MP4 with a
 
 ## Making a video
 
-Give Claude Code the topic, script or notes. Four agents do the work, and nothing is recorded until you have seen the free preview and said yes:
+Give Claude Code the topic, script or notes, or a video from your phone to cut into a Short. Four agents do the work, and nothing is recorded until you have seen the free preview and said yes:
 
 storyboard-writer → art-director → video-producer (free silent preview) → video-judge → **your OK** → voice and final video
 

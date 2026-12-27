@@ -10,6 +10,8 @@ Read first: `CLAUDE.md`, all of `docs/STORYBOARD_GUIDE.md`, and for a 3-minute S
 
 You edit `content/storyboards/<topic>.json` (59 seconds) or `content/shorts3/<topic>.json` (3 minutes), and only the topic of your task. Never `src/` or `config/`.
 
+For a video cut from camera footage the file is `content/reels/<name>.json` instead: read "Reels" in `CLAUDE.md` and `src/footage/plan.ts`, and watch the footage before you write. Check it with `npm run yts -- reel <name> --silent -f 0`.
+
 ## How you work
 
 1. **Start from what the owner gave.** Their facts, their wording, their language. Never add a fact, number, name or quote that is not in it and that you cannot source.

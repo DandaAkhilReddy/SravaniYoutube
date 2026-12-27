@@ -1,0 +1,165 @@
+{
+  "name": "nine-minutes",
+  "footage": "footage/original.mp4",
+  "clock": {"seconds": 540},
+  "bpm": 104,
+  "lines": [
+    {
+      "id": "hook",
+      "say": "[excited] Nine minutes.",
+      "captions": false,
+      "pause": 0.2,
+      "shots": [{"from": 405.35, "speed": 1, "push": 0.07}],
+      "texts": [{"kind": "title", "text": "9 minutes", "small": "to get ready"}],
+      "sounds": [{"sound": "whoosh"}]
+    },
+    {
+      "id": "rewind",
+      "say": "Get ready {me}with me.",
+      "pause": 0.3,
+      "shots": [
+        {"from": 532.5, "to": 1.5, "push": 0},
+        {"at": "me", "from": 1.2, "x": 0.58, "y": 0.34, "zoom": 1.25, "enter": "flash"}
+      ],
+      "sounds": [{"sound": "rewind"}]
+    },
+    {
+      "id": "serum",
+      "say": "Serum first. {a}Pat, {b}pat, {c}pat.",
+      "shots": [
+        {"from": 15.0, "x": 0.72, "y": 0.4, "zoom": 1.35, "enter": "bump"},
+        {"at": "a", "from": 22.2, "x": 0.5, "y": 0.27, "zoom": 1.3},
+        {"at": "b", "from": 25.6, "x": 0.4, "y": 0.26, "zoom": 1.4},
+        {"at": "c", "from": 34.3, "x": 0.45, "y": 0.28, "zoom": 1.5}
+      ],
+      "sounds": [{"at": "a", "sound": "pop"}, {"at": "b", "sound": "pop"}, {"at": "c", "sound": "pop"}]
+    },
+    {
+      "id": "cream",
+      "say": "Moisturiser, {both}both hands. {fan}Now fan yourself like you're {star}famous.",
+      "pause": 0.25,
+      "shots": [
+        {"from": 52.7, "x": 0.62, "y": 0.42, "zoom": 1.15, "enter": "bump"},
+        {"at": "both", "from": 57.9, "speed": 1.4, "x": 0.58, "y": 0.3, "zoom": 1.35},
+        {"at": "fan", "from": 65.2, "x": 0.56, "y": 0.34, "zoom": 1.15},
+        {"at": "star", "from": 67.6, "x": 0.58, "y": 0.42, "zoom": 1.45, "enter": "bump"}
+      ]
+    },
+    {
+      "id": "one",
+      "say": "Concealer. {a}Dot, {b}dot, {c}dot. {d}Blend.",
+      "pause": 0.2,
+      "shots": [
+        {"from": 84.2, "x": 0.64, "y": 0.36, "zoom": 1.2, "enter": "bump"},
+        {"at": "a", "from": 87.0, "x": 0.62, "y": 0.22, "zoom": 1.6},
+        {"at": "b", "from": 91.2, "x": 0.52, "y": 0.22, "zoom": 1.6},
+        {"at": "c", "from": 96.0, "x": 0.55, "y": 0.2, "zoom": 1.6},
+        {"at": "d", "from": 104.6, "speed": 3, "x": 0.75, "y": 0.25, "zoom": 1.35}
+      ],
+      "texts": [{"kind": "tag", "text": "concealer ×1"}],
+      "sounds": [{"at": "a", "sound": "pop"}, {"at": "b", "sound": "pop"}, {"at": "c", "sound": "pop"}]
+    },
+    {
+      "id": "two",
+      "say": "More concealer. {b}Blend.",
+      "pause": 0.2,
+      "shots": [
+        {"from": 133.6, "x": 0.6, "y": 0.24, "zoom": 1.5, "enter": "bump"},
+        {"at": "b", "from": 161.0, "speed": 3, "x": 0.47, "y": 0.27, "zoom": 1.45}
+      ],
+      "texts": [{"kind": "tag", "text": "concealer ×2"}]
+    },
+    {
+      "id": "three",
+      "say": "Even more concealer. {b}Still blending.",
+      "pause": 0.35,
+      "shots": [
+        {"from": 217.2, "x": 0.56, "y": 0.28, "zoom": 1.5, "enter": "bump"},
+        {"at": "b", "from": 240.6, "speed": 1.6, "x": 0.57, "y": 0.22, "zoom": 1.45}
+      ],
+      "texts": [{"kind": "tag", "text": "concealer ×3"}]
+    },
+    {
+      "id": "blush",
+      "say": "Blush. {b}Look alive.",
+      "shots": [
+        {"from": 259.6, "speed": 1.6, "x": 0.58, "y": 0.28, "zoom": 1.35, "enter": "bump"},
+        {"at": "b", "from": 268.2, "speed": 1.6, "x": 0.52, "y": 0.28, "zoom": 1.45}
+      ],
+      "texts": [{"kind": "tag", "text": ""}]
+    },
+    {
+      "id": "gloss",
+      "say": "Gloss. {b}This one.",
+      "captions": "high",
+      "pause": 0.3,
+      "shots": [
+        {"from": 331.0, "x": 0.72, "y": 0.2, "zoom": 1.5, "enter": "bump"},
+        {"at": "b", "from": 341.9, "x": 0.5, "y": 0.42, "zoom": 1.1}
+      ]
+    },
+    {
+      "id": "gone",
+      "say": "[calm] And then I {a}disappear. For twenty-two {b}seconds.",
+      "pause": 0.7,
+      "shots": [
+        {"from": 344.5, "to": 345.45, "x": 0.5, "y": 0.45, "zoom": 1.05},
+        {"at": "a", "from": 346.4, "to": 368.2, "push": 0.08}
+      ],
+      "texts": [{"at": "b", "kind": "aside", "text": "(nobody knows why)"}],
+      "sounds": [{"at": "a", "sound": "crickets"}],
+      "quietFrom": "a"
+    },
+    {
+      "id": "back",
+      "say": "I'm back. {b}Brush. {c}Flip.",
+      "pause": 0.85,
+      "shots": [
+        {"from": 369.4, "speed": 1.3, "x": 0.5, "y": 0.45, "zoom": 1.05, "enter": "flash"},
+        {"at": "b", "from": 386.0, "speed": 1.2, "x": 0.66, "y": 0.3, "zoom": 1.35},
+        {"at": "c", "from": 403.8, "to": 405.95, "x": 0.45, "y": 0.42, "zoom": 1.08}
+      ],
+      "sounds": [{"sound": "thud"}, {"at": "c", "sound": "whoosh"}]
+    },
+    {
+      "id": "necklace",
+      "say": "Necklace. {b}Easy. [pause] {c}Not easy.",
+      "pause": 0.55,
+      "shots": [
+        {"from": 412.0, "x": 0.62, "y": 0.34, "zoom": 1.2, "enter": "bump"},
+        {"at": "b", "from": 416.2, "x": 0.6, "y": 0.3, "zoom": 1.2},
+        {"at": "c", "from": 428.0, "to": 446.5, "x": 0.7, "y": 0.3, "zoom": 1.2}
+      ]
+    },
+    {
+      "id": "braid",
+      "say": "One quick braid.",
+      "pause": 0.2,
+      "shots": [{"from": 505.5, "to": 519.0, "x": 0.56, "y": 0.36, "zoom": 1.25, "enter": "bump"}]
+    },
+    {
+      "id": "done",
+      "say": "[excited] And, done! Eight fifty-three.",
+      "pause": 0.35,
+      "shots": [{"from": 529.7, "to": 532.95, "x": 0.52, "y": 0.4, "zoom": 1.1, "push": 0.03, "enter": "flash"}]
+    },
+    {
+      "id": "spare",
+      "say": "Seven seconds to spare.",
+      "captions": false,
+      "pause": 0.55,
+      "shots": [{"from": 1.0, "to": 2.1, "x": 0.58, "y": 0.4, "zoom": 1.12, "push": 0.02, "beside": {"from": 530.8, "to": 531.7, "x": 0.6, "y": 0.4, "zoom": 1.12}, "enter": "bump"}],
+      "texts": [
+        {"kind": "halves", "text": "before", "small": "after"},
+        {"kind": "stamp", "text": "7 seconds", "small": "to spare"}
+      ],
+      "sounds": [{"sound": "thud"}, {"sound": "ding"}]
+    },
+    {
+      "id": "loop",
+      "say": "[curious] So, could you get ready in...",
+      "pause": 0.1,
+      "shots": [{"from": 530.8, "speed": 0.9, "x": 0.58, "y": 0.32, "zoom": 1.35, "push": 0.05}]
+    }
+  ]
+}
