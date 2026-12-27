@@ -4,7 +4,7 @@ Makes the channel's videos: a storyboard goes in, a finished vertical MP4 with a
 
 ## Before the first video
 
-1. **The voice.** Put the ElevenLabs voice id in `config/channel.json`, under `voice.voices.en.id` (`te` for Telugu, `hi` for Hindi). Until then everything works except recording.
+1. **The voice.** English is set: Suzie Sogam, an Indian English voice from the ElevenLabs Voice Library, added to your account. Telugu and Hindi have no voice yet: put an id in `config/channel.json`, under `voice.voices.te.id` or `hi.id`. Until then everything works in them except recording.
 2. **The ElevenLabs key.** In a Claude Code cloud session it is a network secret of the environment. On your own computer, copy `.env.example` to `.env` and fill it in.
 3. **The channel.** Its name, colours and look are under `brand` in `config/channel.json`.
 
