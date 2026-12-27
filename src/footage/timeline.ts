@@ -217,7 +217,7 @@ export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSecon
     const start = starts[index]!;
     const voice = start + line.lead;
     const end = starts[index + 1]!;
-    const when = (cue: string): number => (cue === '@start' ? start : voice + said.cues[cue]!);
+    const when = (cue: string): number => (cue === '@start' ? start : cue.startsWith('@') ? start + Number(cue.slice(1)) * eighth(reel.bpm) : voice + said.cues[cue]!);
     spoken.push({id: line.id, at: voice, until: voice + said.seconds});
 
     const frameOf = (cue: string): number => (cue === '@start' ? toFrame(start) : Math.max(toFrame(start), toFrame(when(cue)) - CUT_EARLY));
@@ -251,8 +251,8 @@ export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSecon
         if (text.joins && aside) aside.parts!.push({text: text.text, at});
         else {
           if (aside) aside.until = at;
-          aside = {kind: 'aside', text: text.text, parts: [{text: text.text, at}], ...(text.high ? {high: true as const} : {}), at, until: toFrame(end)};
-          texts.push(aside);
+          aside = text.text === '' ? null : {kind: 'aside', text: text.text, parts: [{text: text.text, at}], ...(text.high ? {high: true as const} : {}), at, until: toFrame(end)};
+          if (aside) texts.push(aside);
         }
       } else texts.push({kind: text.kind, text: text.text, ...small, at, until: toFrame(end)});
     }

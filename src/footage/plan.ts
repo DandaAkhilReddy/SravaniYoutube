@@ -17,8 +17,8 @@ const TEMPO_RANGE = {min: 0.8, max: 1.25} as const;
 export const SOUNDS = ['whoosh', 'pop', 'ding', 'thud', 'tick', 'riser', 'crickets', 'rewind'] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
-/** "@start" is the line's first frame. Any other cue is a {marker} in its words. */
-const cue = z.string().regex(/^(@start|[a-z][a-z0-9_-]{0,23})$/, 'a cue is "@start" or a {marker} of the line');
+/** "@start" is the line's first frame, and "@3" its third eighth note after that. Any other cue is a {marker} in its words. */
+const cue = z.string().regex(/^(@start|@[1-9][0-9]?|[a-z][a-z0-9_-]{0,23})$/, 'a cue is "@start", "@" and a number of eighth notes, or a {marker} of the line');
 
 /** Which part of the footage fills the frame: a centre, as shares of its width and height, and how far it is zoomed in. */
 const framing = {
@@ -54,7 +54,7 @@ const textSchema = z.strictObject({
    * stamp: slammed on at an angle. halves: a label for each half of a before and after. confetti: some, around the person.
    */
   kind: z.enum(['title', 'label', 'aside', 'stamp', 'halves', 'confetti']),
-  /** What it says. An empty label takes the last one away, and confetti says nothing. */
+  /** What it says. An empty label or aside takes the last one away, and confetti says nothing. */
   text: z.string().max(40),
   /** The second, smaller part: of a title or a stamp, or the right half's label. */
   small: z.string().max(40).optional(),
@@ -117,13 +117,13 @@ export const reelSchema = z
       for (const bad of say.malformed) problem(`"${bad}" is not a cue marker`, 'say');
       for (const bad of say.tagProblems) problem(`"${'tag' in bad ? bad.tag : bad.fragment}" is not a delivery tag it can use here`, 'say');
       if (/[0-9]/.test(say.text)) problem('write numbers as words, or the voice may misread them', 'say');
-      const known = (id: string): boolean => id === '@start' || id in say.cues;
+      const known = (id: string): boolean => id === '@start' || id in say.cues || (id.startsWith('@') && reel.onBeat);
       if (line.shots[0]!.at !== '@start') problem('its first shot has to start "@start"', 'shots', 0, 'at');
       if (line.beats && !reel.onBeat) problem('"beats" needs the reel to be "onBeat": the line has to start on one as well', 'beats');
       const used = [...line.shots, ...line.texts, ...line.sounds].map((each) => each.at).concat(line.quietFrom ?? []);
-      for (const id of new Set(used)) if (!known(id)) problem(`nothing in its words is marked {${id}}`);
-      const order = line.shots.map((shot) => (shot.at === '@start' ? -1 : (say.cues[shot.at] ?? -1)));
-      if (order.some((at, k) => k > 0 && at <= order[k - 1]!)) problem('its shots are not in the order their cues are said', 'shots');
+      for (const id of new Set(used)) if (!known(id)) problem(id.startsWith('@') ? `"${id}" counts the music's notes, which needs the reel to be "onBeat"` : `nothing in its words is marked {${id}}`);
+      const said = line.shots.filter((shot) => !shot.at.startsWith('@')).map((shot) => say.cues[shot.at] ?? -1);
+      if (said.some((at, k) => k > 0 && at <= said[k - 1]!)) problem('its shots are not in the order their cues are said', 'shots');
       line.shots.forEach((shot, k) => {
         if (shot.to !== undefined && shot.speed !== undefined) problem('a shot has a speed, or a second to end on, not both', 'shots', k);
       });

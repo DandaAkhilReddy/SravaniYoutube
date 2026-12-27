@@ -28,8 +28,8 @@ export const PLACE = {
   captions: {centre: 505, y: 1300, high: 1090, width: 870},
   aside: {centre: 505, y: 1300, high: 1030, width: 900},
   figure: {right: 24, top: 250, size: 1290},
-  stamp: {y: 1345},
-  halves: {y: 1010},
+  stamp: {y: 1236},
+  halves: {y: 912},
 } as const;
 
 /** Holds every frame back until the faces are decoded, so none is drawn in another one. */

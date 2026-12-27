@@ -141,11 +141,17 @@ const Behind: React.FC<{text: OnScreen; frame: number}> = ({text, frame}) => {
     );
   }
   const size = Math.min(label.size, label.length / lengthOf(text.text));
-  const rise = settle(into, 9) * label.length;
+  // Written down the wall from the top, so that it never passes over anyone. Room at the sides for what hangs over a line.
+  const written = (left: number, top: number, wait: number): React.ReactNode => (
+    <div style={{position: 'absolute', left: left - 50, top, width: size * 0.74 + 100, height: (label.length + 40) * (1 - settle(into - wait, 9)), overflow: 'hidden'}}>
+      <Down text={text.text} left={50} top={0} size={size} />
+    </div>
+  );
   return (
     <>
-      {text.place === 'right' ? null : <Down text={text.text} left={label.left} top={label.top} size={size} shift={rise} />}
-      {text.place === 'left' ? null : <Down text={text.text} left={1080 - label.right - size * 0.74} top={label.top - 150} size={size} shift={text.place === 'both' ? settle(into - 3, 9) * label.length : rise} />}
+      {/* A "g" hangs below its line, which is to the left here: the line moves over by as much. */}
+      {text.place === 'right' ? null : written(label.left + (/[gjpqy]/.test(text.text) ? size * 0.2 : 0), label.top, 0)}
+      {text.place === 'left' ? null : written(1080 - label.right - size * 0.74, label.top - 150, text.place === 'both' ? 3 : 0)}
     </>
   );
 };

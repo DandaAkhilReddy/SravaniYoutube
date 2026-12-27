@@ -155,6 +155,13 @@ describe('a reel on the beat', () => {
     expect(at(0.45)).toEqual([expect.closeTo(0.45, 6), Math.round(0.45 * FPS) - 1]);
   });
 
+  it('cuts on a note of the music where no word marks the place', () => {
+    const own = (more: object) => reelSchema.safeParse({...plan, ...more, lines: [line('a', 'Nine minutes to get ready, so go.', [{from: 10}, {at: '@2', from: 50}])]});
+    const {shots} = planReel(own({}).data!, own({}).data!.lines.map((each) => estimateSpeech(each)), 533);
+    expect(shots[1]!.at).toBe(Math.round(0.6 * FPS) - 1);
+    expect(own({onBeat: false}).success).toBe(false);
+  });
+
   it('is not on the beat unless it is asked to be', () => {
     expect(reelSchema.safeParse({...plan, onBeat: false}).success).toBe(false);
     const loose = lineStarts({...plan, onBeat: false}, speech);
@@ -169,7 +176,7 @@ describe('the titles of a reel', () => {
     lines: [
       line('a', 'Serum first. {x}Pat, {y}pat. {z}Good.', shot, {texts: [{kind: 'label', text: 'serum'}, {at: 'x', kind: 'aside', text: 'pat'}, {at: 'y', kind: 'aside', text: 'pat', joins: true}, {at: 'z', kind: 'aside', text: 'good'}]}),
       line('b', 'And then I disappear.', shot, {sounds: [{sound: 'tick', every: 1}]}),
-      line('c', "I'm back.", shot, {texts: [{kind: 'label', text: ''}, {kind: 'stamp', text: 'yes'}]}),
+      line('c', "I'm back.", shot, {texts: [{kind: 'label', text: ''}, {kind: 'aside', text: 'back'}, {at: '@1', kind: 'aside', text: ''}, {kind: 'stamp', text: 'yes'}]}),
     ],
   });
   const timeline = planReel(plan, plan.lines.map((each) => estimateSpeech(each)), 533);
@@ -180,11 +187,13 @@ describe('the titles of a reel', () => {
   });
 
   it('puts an aside in the place of the last one, or beside it when it joins it', () => {
-    const [pats, good] = timeline.texts.filter((text) => text.kind === 'aside');
+    const [pats, good, back] = timeline.texts.filter((text) => text.kind === 'aside');
     expect(pats!.parts!.map((part) => part.text)).toEqual(['pat', 'pat']);
     expect(pats!.parts![1]!.at).toBeGreaterThan(pats!.at);
     expect(pats!.until).toBe(good!.at);
     expect(good!.until).toBe(at[1]);
+    // An empty one takes it away again.
+    expect(back!.until).toBe(at[2]! + Math.round(0.3 * FPS) - 1);
   });
 
   it('asks for the person only where something stands behind them', () => {
