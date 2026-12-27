@@ -9,7 +9,7 @@
       "say": "[excited] Nine minutes.",
       "captions": false,
       "pause": 0.2,
-      "shots": [{"from": 405.35, "speed": 1, "push": 0.07}],
+      "shots": [{"from": 405.6, "speed": 1.3, "push": 0.07}],
       "texts": [{"kind": "title", "text": "9 minutes", "small": "to get ready"}],
       "sounds": [{"sound": "whoosh"}]
     },
@@ -18,8 +18,8 @@
       "say": "Get ready {me}with me.",
       "pause": 0.3,
       "shots": [
-        {"from": 532.5, "to": 1.5, "push": 0},
-        {"at": "me", "from": 1.2, "x": 0.58, "y": 0.34, "zoom": 1.25, "enter": "flash"}
+        {"from": 532.5, "to": 2.0, "push": 0},
+        {"at": "me", "from": 1.95, "to": 2.65, "x": 0.58, "y": 0.34, "zoom": 1.25, "enter": "flash"}
       ],
       "sounds": [{"sound": "rewind"}]
     },
@@ -30,7 +30,7 @@
         {"from": 15.0, "x": 0.72, "y": 0.4, "zoom": 1.35, "enter": "bump"},
         {"at": "a", "from": 22.2, "x": 0.5, "y": 0.27, "zoom": 1.3},
         {"at": "b", "from": 25.6, "x": 0.4, "y": 0.26, "zoom": 1.4},
-        {"at": "c", "from": 34.3, "x": 0.45, "y": 0.28, "zoom": 1.5}
+        {"at": "c", "from": 29.8, "x": 0.45, "y": 0.26, "zoom": 1.4}
       ],
       "sounds": [{"at": "a", "sound": "pop"}, {"at": "b", "sound": "pop"}, {"at": "c", "sound": "pop"}]
     },
@@ -40,7 +40,7 @@
       "pause": 0.25,
       "shots": [
         {"from": 52.7, "x": 0.62, "y": 0.42, "zoom": 1.15, "enter": "bump"},
-        {"at": "both", "from": 57.9, "speed": 1.4, "x": 0.58, "y": 0.3, "zoom": 1.35},
+        {"at": "both", "from": 62.9, "speed": 1.2, "x": 0.56, "y": 0.3, "zoom": 1.35},
         {"at": "fan", "from": 65.2, "x": 0.56, "y": 0.34, "zoom": 1.15},
         {"at": "star", "from": 67.6, "x": 0.58, "y": 0.42, "zoom": 1.45, "enter": "bump"}
       ]
@@ -75,7 +75,7 @@
       "pause": 0.35,
       "shots": [
         {"from": 217.2, "x": 0.56, "y": 0.28, "zoom": 1.5, "enter": "bump"},
-        {"at": "b", "from": 240.6, "speed": 1.6, "x": 0.57, "y": 0.22, "zoom": 1.45}
+        {"at": "b", "from": 226.6, "speed": 1.5, "x": 0.54, "y": 0.24, "zoom": 1.45}
       ],
       "texts": [{"kind": "tag", "text": "concealer ×3"}]
     },
@@ -95,27 +95,27 @@
       "pause": 0.3,
       "shots": [
         {"from": 331.0, "x": 0.72, "y": 0.2, "zoom": 1.5, "enter": "bump"},
-        {"at": "b", "from": 341.9, "x": 0.5, "y": 0.42, "zoom": 1.1}
+        {"at": "b", "from": 341.9, "x": 0.45, "y": 0.42, "zoom": 1.1}
       ]
     },
     {
       "id": "gone",
-      "say": "[calm] And then I {a}disappear. For twenty-two {b}seconds.",
-      "pause": 0.7,
+      "say": "[calm] And then I {a}disappear. For twenty-three {b}seconds.",
+      "pause": 0.35,
       "shots": [
-        {"from": 344.5, "to": 345.45, "x": 0.5, "y": 0.45, "zoom": 1.05},
-        {"at": "a", "from": 346.4, "to": 368.2, "push": 0.08}
+        {"from": 344.5, "to": 345.45, "x": 0.43, "y": 0.45, "zoom": 1.15},
+        {"at": "a", "from": 346.5, "to": 369.4, "push": 0.08}
       ],
-      "texts": [{"at": "b", "kind": "aside", "text": "(nobody knows why)"}],
+      "texts": [{"at": "b", "kind": "aside", "text": "(the clock keeps going)"}],
       "sounds": [{"at": "a", "sound": "crickets"}],
       "quietFrom": "a"
     },
     {
       "id": "back",
-      "say": "I'm back. {b}Brush. {c}Flip.",
+      "say": "I'm back. [pause] {b}Brush. {c}Flip.",
       "pause": 0.85,
       "shots": [
-        {"from": 369.4, "speed": 1.3, "x": 0.5, "y": 0.45, "zoom": 1.05, "enter": "flash"},
+        {"from": 371.95, "x": 0.52, "y": 0.47, "zoom": 1.5, "push": 0.1, "enter": "flash"},
         {"at": "b", "from": 386.0, "speed": 1.2, "x": 0.66, "y": 0.3, "zoom": 1.35},
         {"at": "c", "from": 403.8, "to": 405.95, "x": 0.45, "y": 0.42, "zoom": 1.08}
       ],
@@ -126,9 +126,9 @@
       "say": "Necklace. {b}Easy. [pause] {c}Not easy.",
       "pause": 0.55,
       "shots": [
-        {"from": 412.0, "x": 0.62, "y": 0.34, "zoom": 1.2, "enter": "bump"},
+        {"from": 412.0, "x": 0.62, "y": 0.5, "zoom": 1.2, "enter": "bump"},
         {"at": "b", "from": 416.2, "x": 0.6, "y": 0.3, "zoom": 1.2},
-        {"at": "c", "from": 428.0, "to": 446.5, "x": 0.7, "y": 0.3, "zoom": 1.2}
+        {"at": "c", "from": 418.4, "to": 426.9, "x": 0.6, "y": 0.34, "zoom": 1.2}
       ]
     },
     {
@@ -148,7 +148,7 @@
       "say": "Seven seconds to spare.",
       "captions": false,
       "pause": 0.55,
-      "shots": [{"from": 1.0, "to": 2.1, "x": 0.58, "y": 0.4, "zoom": 1.12, "push": 0.02, "beside": {"from": 530.8, "to": 531.7, "x": 0.6, "y": 0.4, "zoom": 1.12}, "enter": "bump"}],
+      "shots": [{"from": 2.0, "to": 2.5, "x": 0.58, "y": 0.42, "zoom": 1, "push": 0.02, "beside": {"from": 530.8, "to": 531.5, "x": 0.51, "y": 0.42, "zoom": 1}, "enter": "bump"}],
       "texts": [
         {"kind": "halves", "text": "before", "small": "after"},
         {"kind": "stamp", "text": "7 seconds", "small": "to spare"}

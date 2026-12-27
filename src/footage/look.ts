@@ -21,10 +21,10 @@ export const PLACE = {
   clock: {left: 56, top: 168},
   tag: {left: 92, top: 1062},
   captions: {centre: 505, y: 1300, high: 1090, width: 870},
-  title: {y: 1235},
+  title: {centre: 505, y: 1235},
   aside: {y: 905},
-  stamp: {y: 1310},
-  halves: {y: 965},
+  stamp: {y: 1345},
+  halves: {y: 1010},
 } as const;
 
 /** Holds every frame back until both faces are decoded, so none is drawn in another one. */

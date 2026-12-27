@@ -109,8 +109,8 @@ const Text: React.FC<{text: OnScreen; frame: number}> = ({text, frame}) => {
     case 'title':
       // Whole on its first frame: that frame is also what the video looks like before anyone plays it.
       return (
-        <div style={{position: 'absolute', left: 0, width: 1080, top: PLACE.title.y, transform: `translateY(-50%) scale(${interpolate(into, [0, 5, 9], [1.06, 0.99, 1], clamp)})`, textAlign: 'center', opacity: gone}}>
-          <div style={{fontFamily: FACE.loud, fontWeight: 800, fontSize: 204, lineHeight: 0.9, letterSpacing: -4, color: COLOR.cream, WebkitTextStroke: `22px ${COLOR.ink}`, paintOrder: 'stroke fill', textShadow: `0 12px 0 ${COLOR.rose}`}}>{text.text}</div>
+        <div style={{position: 'absolute', left: PLACE.title.centre - 540, width: 1080, top: PLACE.title.y, transform: `translateY(-50%) scale(${interpolate(into, [0, 5, 9], [1.06, 0.99, 1], clamp)})`, textAlign: 'center', opacity: gone}}>
+          <div style={{fontFamily: FACE.loud, fontWeight: 800, fontSize: 194, lineHeight: 0.9, letterSpacing: -4, color: COLOR.cream, WebkitTextStroke: `22px ${COLOR.ink}`, paintOrder: 'stroke fill', textShadow: `0 12px 0 ${COLOR.rose}`}}>{text.text}</div>
           {text.small ? <div style={{marginTop: 6, fontFamily: FACE.quiet, fontStyle: 'italic', fontSize: 150, lineHeight: 1, color: COLOR.cream, WebkitTextStroke: `14px ${COLOR.ink}`, paintOrder: 'stroke fill'}}>{text.small}</div> : null}
         </div>
       );

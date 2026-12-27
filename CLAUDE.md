@@ -46,6 +46,7 @@ A reel's plan is `content/reels/<name>.json`; `src/footage/plan.ts` says what ma
 - Watch all of the footage before writing a word: one frame a second, tiled with ffmpeg. Every number and every claim in the script is measured in the footage, not guessed.
 - The clock on screen shows the time really left in the recording. Never make it show another.
 - A person in the footage is only cropped, lit and colour-corrected, all of it in `src/footage/cut.ts`. Never reshape, smooth or repaint anyone.
+- The person in the footage is real and the video is public. Leave out any second they would not want strangers to pause on: a gaping mouth, a squashed cheek, a view from below. There is always another second of the same step.
 - A Shorts, Reels or TikTok player covers the right edge and the bottom quarter with its own buttons (`PLACE` in `src/footage/look.ts`). Look at a frame of every shot: the clock and the labels must not cover an eye or what the hands are doing.
 - With a voice there are two files: one with the beat, and one with `no-music` in its name, for a sound picked in the app.
 
