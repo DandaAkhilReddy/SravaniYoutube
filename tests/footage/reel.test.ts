@@ -3,14 +3,17 @@ import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {FPS, SAMPLE_RATE} from '../../src/core/constants';
 import {cropFor, whiteGains, whiteOf} from '../../src/footage/cut';
+import {ENLARGED, ENLARGER_STEP} from '../../src/footage/enlarge';
 import {reelSchema, type Reel} from '../../src/footage/plan';
 import {beat, mixReel} from '../../src/footage/sound';
-import {CLOCK_ROLL, captionPages, clockAt, estimateSpeech, footageAt, planReel} from '../../src/footage/timeline';
+import {CLOCK_ROLL, captionPages, clockAt, estimateSpeech, footageAt, gridOf, isBehind, lineStarts, planReel} from '../../src/footage/timeline';
+import {hearTake, heardStarts, matchWords, placeLines} from '../../src/footage/voice';
 import {PATHS} from '../../src/pipeline/paths';
+import {buildNarrationScript} from '../../src/tts/take';
 
 const line = (id: string, say: string, shots: object[], more: object = {}) => ({id, say, shots, ...more});
 const reel = (...lines: object[]): Reel => reelSchema.parse({name: 'a-test', footage: 'footage/x.mp4', clock: {seconds: 540}, lines});
-const planned = (plan: Reel, footage = 533) => planReel(plan, plan.lines.map(estimateSpeech), footage);
+const planned = (plan: Reel, footage = 533) => planReel(plan, plan.lines.map((each) => estimateSpeech(each)), footage);
 const pages = (say: string): string[] => captionPages(estimateSpeech({say}).words).map((page) => page.map((word) => word.text).join(' '));
 
 describe('a reel follows its voice', () => {
@@ -18,7 +21,7 @@ describe('a reel follows its voice', () => {
 
   it('cuts a frame before the word a shot is marked on, wherever the voice says it', () => {
     for (const slower of [1, 1.7]) {
-      const speech = plan.lines.map(estimateSpeech).map((said) => ({seconds: said.seconds * slower, cues: Object.fromEntries(Object.entries(said.cues).map(([id, t]) => [id, t * slower])), words: said.words.map((word) => ({...word, start: word.start * slower, end: word.end * slower}))}));
+      const speech = plan.lines.map((each) => estimateSpeech(each)).map((said) => ({seconds: said.seconds * slower, cues: Object.fromEntries(Object.entries(said.cues).map(([id, t]) => [id, t * slower])), words: said.words.map((word) => ({...word, start: word.start * slower, end: word.end * slower}))}));
       const timeline = planReel(plan, speech, 533);
       const dot = timeline.captions.flatMap((page) => page.words).find((word) => word.text === 'Dot,')!;
       expect(timeline.shots[1]!.at).toBe(dot.at - 1);
@@ -42,6 +45,167 @@ describe('a reel follows its voice', () => {
     const quick = reel(line('x', 'Go {a}on.', [{from: 1}, {at: 'a', from: 2}]));
     expect(() => planReel(quick, [{seconds: 1, cues: {a: 0.1}, words: []}], 533)).toThrow(/too short to see/);
     expect(() => planned(reel(line('x', 'A long enough line of words.', [{from: 532.9}])))).toThrow(/past the end of the footage/);
+  });
+});
+
+describe('a recorded take', () => {
+  // Three beats and a second line, each word a tone, with the times a voice service gives: up to 0.12 s off.
+  const script = buildNarrationScript({topicId: 't', scenes: [{id: 'a', narration: {en: 'Dot, {b}dot, {c}dot.'}}, {id: 'b', narration: {en: 'So, done.'}}]}, 'en');
+  const said: Array<[string, number, number, number]> = [['Dot,', 0.4, 0.55, 0.51], ['dot,', 0.8, 0.95, 0.7], ['dot.', 1.2, 1.35, 1.27], ['So,', 2.2, 2.4, 2.32], ['done.', 2.7, 2.95, 2.65]];
+  const take = new Float32Array(SAMPLE_RATE * 3.4);
+  for (const [, from, to] of said) for (let i = from * SAMPLE_RATE; i < to * SAMPLE_RATE; i++) take[Math.round(i)] = 0.3 * Math.sin(i / 25);
+  const characters = Array.from(script.text);
+  const starts = characters.map(() => 0);
+  const ends = characters.map(() => 0);
+  let at = 0;
+  for (const [word, from, to, given] of said) {
+    const first = script.text.indexOf(word, at);
+    for (let k = at; k < first; k++) starts[k] = ends[k] = given;
+    Array.from(word).forEach((_, k) => {
+      starts[first + k] = given + ((to - from) * k) / word.length;
+      ends[first + k] = given + ((to - from) * (k + 1)) / word.length;
+    });
+    at = first + word.length;
+  }
+  const spoken = hearTake(script, {characters, starts, ends}, take);
+
+  it('starts each line and each word where it is heard, not where it is said to be', () => {
+    const starts = spoken.pieces.map((piece) => piece.from - piece.at);
+    expect(starts).toEqual([expect.closeTo(0.4, 1), expect.closeTo(2.2, 1)]);
+    const heard = spoken.speech.flatMap((line, i) => line.words.map((word) => starts[i]! + word.start));
+    heard.forEach((time, k) => expect(Math.abs(time - said[k]![1])).toBeLessThan(0.025));
+    expect(Math.abs(starts[0]! + spoken.speech[0]!.cues.c! - 1.2)).toBeLessThan(0.025);
+  });
+
+  it('does not take the puff that closes a word for the start of the next', () => {
+    const next = ((state) => () => (state = (state * 16807) % 2147483647) / 1073741823.5 - 1)(7);
+    const withPuff = take.slice();
+    for (let i = 1.42 * SAMPLE_RATE, last = 0; i < 1.47 * SAMPLE_RATE; i++) {
+      const air = next();
+      withPuff[Math.round(i)] = 0.06 * (air - last);
+      last = air;
+    }
+    expect(heardStarts(withPuff)).toHaveLength(said.length);
+  });
+
+  it('hears a word after a stop that is not quite silent, but not as a silence', () => {
+    const quick = take.slice();
+    for (let i = 0.95 * SAMPLE_RATE; i < 1.2 * SAMPLE_RATE; i++) quick[Math.round(i)] = (i > 1.13 * SAMPLE_RATE ? 0.02 : 0.3) * Math.sin(i / 25);
+    expect(heardStarts(quick).some((at) => Math.abs(at - 1.2) < 0.03)).toBe(false);
+    expect(heardStarts(quick, 'stop').some((at) => Math.abs(at - 1.2) < 0.03)).toBe(true);
+  });
+
+  it('matches words and sounds in order, and leaves a word run into the last one without a sound', () => {
+    expect(matchWords([0.6, 0.9, 1.2], [0.5, 0.74, 1.0])).toEqual([0.5, 0.74, 1.0]);
+    expect(matchWords([0.6, 0.7, 1.2], [0.55, 1.16])).toEqual([0.55, null, 1.16]);
+    expect(matchWords([0.6], [])).toEqual([null]);
+  });
+
+  it('opens up the silences so that each marked word is on a beat, and moves nothing else', () => {
+    const open = hearTake(script, {characters, starts, ends}, take, [{every: 0.45, lead: 0}, undefined]);
+    const [a, b] = open.speech;
+    expect(a!.cues.b).toBeCloseTo(0.45, 5);
+    expect(a!.cues.c).toBeCloseTo(0.9, 5);
+    expect(b).toEqual(spoken.speech[1]);
+    // What is heard at each word is that word: a tone where it is placed, silence in the space that was opened.
+    const track = placeLines(open, {samples: SAMPLE_RATE * 5, speech: [{id: 'a', at: 0.5, until: 2}, {id: 'b', at: 3, until: 3.75}]});
+    const level = (from: number, to: number) => Math.sqrt(track.slice(Math.round(from * SAMPLE_RATE), Math.round(to * SAMPLE_RATE)).reduce((sum, x) => sum + x * x, 0) / ((to - from) * SAMPLE_RATE));
+    for (const word of a!.words) expect(level(0.5 + word.start + 0.02, 0.5 + word.start + 0.12)).toBeGreaterThan(0.05);
+    expect(level(0.5 + a!.cues.b! + 0.2, 0.5 + a!.cues.c! - 0.04)).toBeLessThan(0.002);
+  });
+
+  it('keeps the whole of every line when it is moved to its place', () => {
+    const track = placeLines(spoken, {samples: SAMPLE_RATE * 4, speech: [{id: 'a', at: 0.5, until: 1.45}, {id: 'b', at: 3, until: 3.75}]});
+    const power = (sound: Float32Array) => sound.reduce((sum, x) => sum + x * x, 0);
+    const peak = (sound: Float32Array) => sound.reduce((most, x) => Math.max(most, x), 0);
+    const gain = peak(track) / peak(take);
+    expect(power(track) / (power(take) * gain ** 2)).toBeGreaterThan(0.99);
+    expect(power(track.slice(0, Math.round(0.47 * SAMPLE_RATE)))).toBeLessThan(0.01);
+  });
+});
+
+describe('a reel on the beat', () => {
+  const shot = [{from: 10}];
+  const plan = reelSchema.parse({name: 'a-test', footage: 'footage/x.mp4', clock: {seconds: 540}, bpm: 100, onBeat: true, lines: [line('a', 'Nine minutes.', shot), line('b', 'Get ready with me.', shot, {pause: 0.4}), line('c', 'Pat, {x}pat, {y}pat.', [{from: 10}, {at: 'x', from: 20}, {at: 'y', from: 30, early: 0.1}], {beats: true}), line('d', 'So, could you?', shot, {pause: 0.3})]});
+  const speech = plan.lines.map((each) => estimateSpeech(each, gridOf(plan, each)));
+  const starts = lineStarts(plan, speech);
+
+  it('starts every line on an eighth note, never before the last one is said, and is whole bars long', () => {
+    for (const start of starts) expect(start / 0.3).toBeCloseTo(Math.round(start / 0.3), 6);
+    expect(starts.at(-1)! / 2.4).toBeCloseTo(Math.round(starts.at(-1)! / 2.4), 6);
+    plan.lines.forEach((_, i) => expect(starts[i + 1]! - starts[i]!).toBeGreaterThan(speech[i]!.seconds - 0.021));
+  });
+
+  it('puts the marked words of a line on the beat, and a shot marked early before its word', () => {
+    const {x, y} = speech[2]!.cues;
+    expect(x! / 0.3).toBeCloseTo(Math.round(x! / 0.3), 6);
+    expect(y! - x!).toBeGreaterThan(0.299);
+    const shots = planReel(plan, speech, 533).shots;
+    expect(shots[4]!.at).toBe(Math.round((starts[2]! + y!) * FPS) - 1 - 3);
+  });
+
+  it('draws a title or a sound to the beat when no cut comes with it, and only a little', () => {
+    const at = (x: number) => {
+      const own = reelSchema.parse({...plan, lines: [line('a', 'And, {yes}done!', [{from: 10}], {texts: [{at: 'yes', kind: 'label', text: 'done'}], sounds: [{at: 'yes', sound: 'ding'}]})]});
+      const said = {seconds: 1.8, cues: {yes: x}, words: [{text: 'And,', start: 0, end: 0.4}, {text: 'done!', start: x, end: 1.8}]};
+      const {sounds, texts} = planReel(own, [said], 533);
+      return [sounds[0]!.seconds, texts[0]!.at];
+    };
+    expect(at(0.53)).toEqual([expect.closeTo(0.6, 6), 17]);
+    expect(at(0.45)).toEqual([expect.closeTo(0.45, 6), Math.round(0.45 * FPS) - 1]);
+  });
+
+  it('is not on the beat unless it is asked to be', () => {
+    expect(reelSchema.safeParse({...plan, onBeat: false}).success).toBe(false);
+    const loose = lineStarts({...plan, onBeat: false}, speech);
+    expect(loose[1]).toBeCloseTo(speech[0]!.seconds + plan.lines[0]!.pause, 6);
+  });
+});
+
+describe('the titles of a reel', () => {
+  const shot = [{from: 10}];
+  const plan = reelSchema.parse({
+    name: 'a-test', footage: 'footage/x.mp4', clock: {seconds: 540}, bpm: 100, onBeat: true, captions: false,
+    lines: [
+      line('a', 'Serum first. {x}Pat, {y}pat. {z}Good.', shot, {texts: [{kind: 'label', text: 'serum'}, {at: 'x', kind: 'aside', text: 'pat'}, {at: 'y', kind: 'aside', text: 'pat', joins: true}, {at: 'z', kind: 'aside', text: 'good'}]}),
+      line('b', 'And then I disappear.', shot, {sounds: [{sound: 'tick', every: 1}]}),
+      line('c', "I'm back.", shot, {texts: [{kind: 'label', text: ''}, {kind: 'stamp', text: 'yes'}]}),
+    ],
+  });
+  const timeline = planReel(plan, plan.lines.map((each) => estimateSpeech(each)), 533);
+  const at = timeline.speech.map((said) => Math.round(said.at * FPS));
+
+  it('keeps a label up until the next one, or until an empty one takes it away', () => {
+    expect(timeline.texts.filter((text) => text.kind === 'label')).toEqual([{kind: 'label', text: 'serum', place: 'left', at: 0, until: at[2]}]);
+  });
+
+  it('puts an aside in the place of the last one, or beside it when it joins it', () => {
+    const [pats, good] = timeline.texts.filter((text) => text.kind === 'aside');
+    expect(pats!.parts!.map((part) => part.text)).toEqual(['pat', 'pat']);
+    expect(pats!.parts![1]!.at).toBeGreaterThan(pats!.at);
+    expect(pats!.until).toBe(good!.at);
+    expect(good!.until).toBe(at[1]);
+  });
+
+  it('asks for the person only where something stands behind them', () => {
+    expect(timeline.texts.filter(isBehind).map((text) => text.kind)).toEqual(['label']);
+  });
+
+  it('repeats a sound on the beat to the end of its line', () => {
+    const ticks = timeline.sounds.map((sound) => sound.seconds);
+    expect(ticks.length).toBeGreaterThan(1);
+    ticks.forEach((tick, k) => expect(tick).toBeCloseTo(timeline.speech[1]!.at + k * 0.6, 6));
+    expect(ticks.at(-1)!).toBeLessThan(timeline.speech[2]!.at);
+  });
+
+  it('writes every word in the captions file, whether or not it is drawn', () => {
+    expect(timeline.captions).toEqual([]);
+    expect(timeline.subtitles.flatMap((page) => page.words.map((word) => word.text)).join(' ')).toBe("Serum first. Pat, pat. Good. And then I disappear. I'm back.");
+  });
+
+  it('knows the beat the music really has', () => {
+    expect(timeline.beat).toBeCloseTo(0.6, 2);
+    expect(planReel({...plan, onBeat: false}, plan.lines.map((each) => estimateSpeech(each)), 533).beat).toBeNull();
   });
 });
 
@@ -95,6 +259,17 @@ describe('the picture and the sound', () => {
       expect(x >= 0 && y >= 0 && x + w <= 576 && y + h <= 1024).toBe(true);
       expect(w / h).toBeCloseTo(width / 1920, 1);
       expect([w, h, x, y].every((value) => value % 2 === 0)).toBe(true);
+    }
+  });
+  it('crops in sizes the enlarger takes, in footage of any size', () => {
+    const script = fs.readFileSync(path.join(PATHS.root, 'src', 'footage', 'enlarge.py'), 'utf8');
+    expect(script).toContain(`TIMES = ${ENLARGED}\n`);
+    expect(script).toContain(`width % ${ENLARGER_STEP} or height % ${ENLARGER_STEP}`);
+    for (const footage of [{width: 576, height: 1024}, {width: 1080, height: 1920}, {width: 478, height: 850}]) for (const zoom of [1, 1.15, 1.6]) for (const width of [1080, 540]) {
+      const {w, h, x, y} = cropFor(footage, {x: 0.6, y: 0.3, zoom}, width);
+      expect(w % ENLARGER_STEP + h % ENLARGER_STEP).toBe(0);
+      expect(x >= 0 && y >= 0 && x + w <= footage.width && y + h <= footage.height).toBe(true);
+      expect(Math.abs(w / h / (width / 1920) - 1)).toBeLessThan(0.02);
     }
   });
   it('gives every shot the same white, by a few percent at most, and leaves a picture without any alone', () => {

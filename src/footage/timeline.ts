@@ -18,8 +18,47 @@ const CHARS_PER_SECOND = 14.5;
 /** What punctuation adds, in seconds. */
 const BREATH: Record<string, number> = {'.': 0.32, '!': 0.32, '?': 0.32, ',': 0.16, ':': 0.2, '…': 0.4};
 
+/** A beat of the music under a video this long: whole bars of four, at the speed nearest to `bpm` that fills it. */
+export const beatLength = (seconds: number, bpm: number): number => seconds / (Math.max(1, Math.round((seconds * bpm) / 240)) * 4);
+/** An eighth note, in seconds. */
+export const eighth = (bpm: number): number => 30 / bpm;
+
+/** The grid the words at a line's cues are placed on: how far apart its points are, and how long before the first word it starts. */
+export type Grid = {every: number; lead: number};
+export const gridOf = (reel: Pick<Reel, 'bpm'>, line: Pick<ReelLine, 'beats' | 'lead'>): Grid | undefined => (line.beats ? {every: eighth(reel.bpm), lead: line.lead} : undefined);
+/** A word this little after a beat is on it, to the ear. */
+const ON_BEAT_S = 0.025;
+
+/**
+ * Moves the words at a line's cues to the grid, a point each, with every word after them. `shifts` says how much later
+ * each word is. A word only ever moves back, into a longer silence, so only one that `opens` says follows a silence can.
+ */
+export function openBeats(said: LineSpeech, grid: Grid | undefined, opens: (word: number) => boolean = () => true): {speech: LineSpeech; shifts: number[]} {
+  const shifts = said.words.map(() => 0);
+  if (grid === undefined) return {speech: said, shifts};
+  const wordAt = (t: number): number => said.words.findLastIndex((word) => word.start <= t + 1e-6);
+  const beats = [...new Set(Object.values(said.cues).map(wordAt))].filter((k) => k >= 0).sort((a, b) => a - b);
+  let earliest = 0;
+  for (const k of beats) {
+    const start = said.words[k]!.start + shifts[k]!;
+    const point = Math.ceil((Math.max(start, earliest) + grid.lead - ON_BEAT_S) / grid.every) * grid.every - grid.lead;
+    const placed = opens(k) ? Math.max(start, point) : start;
+    for (let j = k; j < shifts.length; j++) shifts[j]! += placed - start;
+    earliest = placed + grid.every;
+  }
+  const last = shifts.at(-1) ?? 0;
+  return {
+    shifts,
+    speech: {
+      seconds: said.seconds + last,
+      cues: Object.fromEntries(Object.entries(said.cues).map(([id, t]) => [id, t + (t >= said.seconds ? last : (shifts[wordAt(t)] ?? 0))])),
+      words: said.words.map((word, k) => ({text: word.text, start: word.start + shifts[k]!, end: word.end + shifts[k]!})),
+    },
+  };
+}
+
 /** How a line would be said, from its text alone: for a preview before there is a voice. */
-export function estimateSpeech(line: Pick<ReelLine, 'say'>): LineSpeech {
+export function estimateSpeech(line: Pick<ReelLine, 'say'>, grid?: Grid): LineSpeech {
   const say = parseNarration(line.say);
   const tagSeconds = tagPauses(say).within;
   const pauseTags = say.tags.filter((tag) => tag.name.endsWith('pause') && tag.at > 0 && tag.at < codePointLength(say.text));
@@ -36,7 +75,7 @@ export function estimateSpeech(line: Pick<ReelLine, 'say'>): LineSpeech {
   }
   const seconds = words.at(-1)?.end ?? 0;
   for (const id of say.order) cues[id] ??= seconds;
-  return {seconds, cues, words};
+  return openBeats({seconds, cues, words}, grid).speech;
 }
 
 export type Framing = {x: number; y: number; zoom: number};
@@ -48,12 +87,26 @@ export type Shot = Framing & {
   from: number;
   to: number;
   push: number;
-  enter: 'cut' | 'flash' | 'bump';
+  enter: 'cut' | 'flash' | 'bump' | 'whip' | 'zoom';
   backwards: boolean;
   beside?: Framing & {from: number; to?: number};
 };
 export type Caption = {at: number; until: number; high?: true; words: Array<{text: string; at: number; until: number}>};
-export type OnScreen = {at: number; until: number; kind: 'title' | 'aside' | 'tag' | 'stamp' | 'halves'; text: string; small?: string};
+export type OnScreen = {
+  at: number;
+  until: number;
+  kind: 'title' | 'label' | 'aside' | 'stamp' | 'halves' | 'confetti';
+  text: string;
+  small?: string;
+  place?: 'left' | 'right' | 'both' | 'wall' | 'across';
+  high?: true;
+  /** What is added to an aside, and when. */
+  parts?: Array<{text: string; at: number}>;
+};
+/** What is drawn behind the person, so that the frames under it need a matte. */
+export const isBehind = (text: Pick<OnScreen, 'kind'>): boolean => text.kind === 'title' || text.kind === 'label' || text.kind === 'confetti';
+/** The file with the matte of a frame, where the composition finds it. */
+export const matteName = (frame: number): string => `matte/${String(frame).padStart(5, '0')}.png`;
 export type SoundCue = {seconds: number; sound: SoundName};
 
 export type ReelTimeline = {
@@ -62,6 +115,8 @@ export type ReelTimeline = {
   /** Where each line's voice goes, in seconds from the start of the video. */
   speech: Array<{id: string; at: number; until: number}>;
   shots: Shot[];
+  /** All that is said, page by page, for the captions file, and the pages that are drawn as well. */
+  subtitles: Caption[];
   captions: Caption[];
   texts: OnScreen[];
   sounds: SoundCue[];
@@ -69,10 +124,12 @@ export type ReelTimeline = {
   quiet: Array<{from: number; to: number}>;
   /** Seconds on the clock when the recording starts, and when the video's last shot ends. */
   clock: {seconds: number};
+  /** The music's beat, in seconds, when the cut follows it. */
+  beat: number | null;
 };
 
 /** What the composition is given. */
-export type ReelProps = Omit<ReelTimeline, 'samples' | 'speech' | 'sounds' | 'quiet'> & {picture: string};
+export type ReelProps = Omit<ReelTimeline, 'samples' | 'speech' | 'sounds' | 'subtitles'> & {picture: string};
 
 const toFrame = (seconds: number): number => Math.round(seconds * FPS);
 /** A cut lands a frame before its word: on the same frame it is felt as late. */
@@ -116,68 +173,113 @@ export function captionPages(words: Words): Words[] {
   return phrases.flatMap(sharePhrase);
 }
 
+/** The shortest silence between two lines. */
+const TIGHT_S = 0.06;
+/** How far a title or a sound is moved to be on the beat, when no cut comes with it. */
+const DRAWN_S = 0.1;
+
+/**
+ * When each line starts, and last, when the video ends. On the beat, the whole is made the nearest number of bars, and each
+ * line goes to the eighth note nearest to where it would be, or to the next one if the line before is still being said.
+ */
+export function lineStarts(reel: Pick<Reel, 'bpm' | 'onBeat' | 'lines'>, speech: readonly LineSpeech[]): number[] {
+  const starts = [0];
+  reel.lines.forEach((line, i) => starts.push(starts[i]! + line.lead + speech[i]!.seconds + line.pause));
+  if (!reel.onBeat) return starts;
+  const every = eighth(reel.bpm);
+  const natural = starts.at(-1)!;
+  const said = (i: number): number => reel.lines[i]!.lead + speech[i]!.seconds;
+  // A bar more when the nearest number is too few for the pauses to make up.
+  for (let bars = Math.max(1, Math.round(natural / (8 * every))); ; bars++) {
+    const whole = bars * 8 * every;
+    const placed = [0];
+    for (let i = 1; i < reel.lines.length; i++) {
+      const nearest = Math.round((starts[i]! + ((whole - natural) * i) / reel.lines.length) / every);
+      placed.push(Math.max(nearest, Math.ceil((placed[i - 1]! + said(i - 1) + TIGHT_S) / every - 1e-6)) * every);
+    }
+    if (placed.at(-1)! + said(reel.lines.length - 1) <= whole + 0.02) return [...placed, whole];
+  }
+}
+
 export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSeconds: number): ReelTimeline {
   if (speech.length !== reel.lines.length) throw new Error(`The reel has ${reel.lines.length} lines and the voice ${speech.length}`);
   const shots: Shot[] = [];
   const captions: Caption[] = [];
+  const subtitles: Caption[] = [];
   const texts: OnScreen[] = [];
   const sounds: SoundCue[] = [];
   const quiet: ReelTimeline['quiet'] = [];
   const spoken: ReelTimeline['speech'] = [];
-  let t = 0;
+  const starts = lineStarts(reel, speech);
 
   reel.lines.forEach((line, index) => {
     const said = speech[index]!;
-    const start = t;
+    const start = starts[index]!;
     const voice = start + line.lead;
-    const end = voice + said.seconds + line.pause;
+    const end = starts[index + 1]!;
     const when = (cue: string): number => (cue === '@start' ? start : voice + said.cues[cue]!);
     spoken.push({id: line.id, at: voice, until: voice + said.seconds});
 
     const frameOf = (cue: string): number => (cue === '@start' ? toFrame(start) : Math.max(toFrame(start), toFrame(when(cue)) - CUT_EARLY));
+    // With a cut, everything at its cue comes together. A title or a sound without one belongs to the music.
+    const drawn = (cue: string): number => {
+      const t = when(cue);
+      if (!reel.onBeat || cue === '@start' || line.shots.some((shot) => shot.at === cue)) return t;
+      const beat = Math.round(t / eighth(reel.bpm)) * eighth(reel.bpm);
+      return Math.abs(beat - t) <= DRAWN_S ? beat : t;
+    };
+    const cutAt = (shot: ReelLine['shots'][number]): number => Math.max(toFrame(start), frameOf(shot.at) - toFrame(shot.early));
     line.shots.forEach((shot, k) => {
-      const at = frameOf(shot.at);
+      const at = cutAt(shot);
       const next = line.shots[k + 1];
-      const frames = (next ? frameOf(next.at) : toFrame(end)) - at;
+      const frames = (next ? cutAt(next) : toFrame(end)) - at;
       if (frames < MIN_SHOT_FRAMES) throw new Error(`Line "${line.id}": the shot at ${shot.at} lasts ${frames} frames, too short to see. Move its cue, or the next one's.`);
       const last = shot.to ?? shot.from + ((shot.speed ?? 1) * (frames - 1)) / FPS;
       if (last > footageSeconds + 0.05) throw new Error(`Line "${line.id}": the shot at ${shot.at} runs to ${last.toFixed(1)} s, past the end of the footage (${footageSeconds.toFixed(1)} s).`);
       shots.push({at, frames, from: shot.from, to: Math.min(last, footageSeconds), x: shot.x, y: shot.y, zoom: shot.zoom, push: shot.push, enter: shot.enter, backwards: last < shot.from, ...(shot.beside ? {beside: shot.beside} : {})});
     });
 
+    let aside: OnScreen | null = null;
     for (const text of line.texts) {
-      const at = frameOf(text.at);
-      // A label stays until the next one. It is closed when that one comes, or at the end of the video.
-      if (text.kind === 'tag') {
-        for (const open of texts) if (open.kind === 'tag' && open.until < 0) open.until = at;
-        if (text.text === '') continue;
-        texts.push({kind: 'tag', text: text.text, at, until: -1});
-        continue;
-      }
-      texts.push({kind: text.kind, text: text.text, ...(text.small !== undefined ? {small: text.small} : {}), at, until: toFrame(end)});
+      const at = text.at === '@start' ? toFrame(start) : Math.max(toFrame(start), toFrame(drawn(text.at)) - CUT_EARLY);
+      const small = text.small !== undefined ? {small: text.small} : {};
+      if (text.kind === 'label') {
+        // A label stays until the next one, or until an empty one takes it away.
+        for (const open of texts) if (open.kind === 'label' && open.until < 0) open.until = at;
+        if (text.text !== '') texts.push({kind: 'label', text: text.text, ...small, place: text.place, at, until: -1});
+      } else if (text.kind === 'aside') {
+        if (text.joins && aside) aside.parts!.push({text: text.text, at});
+        else {
+          if (aside) aside.until = at;
+          aside = {kind: 'aside', text: text.text, parts: [{text: text.text, at}], ...(text.high ? {high: true as const} : {}), at, until: toFrame(end)};
+          texts.push(aside);
+        }
+      } else texts.push({kind: text.kind, text: text.text, ...small, at, until: toFrame(end)});
     }
-    for (const {at, sound} of line.sounds) sounds.push({seconds: when(at), sound});
+    for (const {at, sound, every} of line.sounds) {
+      if (every === undefined) sounds.push({seconds: drawn(at), sound});
+      else for (let t = drawn(at); t < end - 0.05; t += every * 2 * eighth(reel.bpm)) sounds.push({seconds: t, sound});
+    }
     if (line.quietFrom !== undefined) quiet.push({from: when(line.quietFrom), to: end});
 
-    if (line.captions) {
-      const pages = captionPages(said.words);
-      pages.forEach((page, k) => {
-        const next = pages[k + 1]?.[0];
-        const until = next ? toFrame(voice + next.start) : toFrame(Math.min(end, voice + said.seconds + 0.35));
-        captions.push({
-          at: toFrame(voice + page[0]!.start),
-          until,
-          ...(line.captions === 'high' ? {high: true as const} : {}),
-          words: page.map((word, w) => ({text: word.text, at: toFrame(voice + word.start), until: page[w + 1] ? toFrame(voice + page[w + 1]!.start) : until})),
-        });
-      });
-    }
-    t = end;
+    const pages = captionPages(said.words);
+    pages.forEach((page, k) => {
+      const next = pages[k + 1]?.[0];
+      const until = next ? toFrame(voice + next.start) : toFrame(Math.min(end, voice + said.seconds + 0.35));
+      const shown: Caption = {
+        at: toFrame(voice + page[0]!.start),
+        until,
+        ...(line.captions === 'high' ? {high: true as const} : {}),
+        words: page.map((word, w) => ({text: word.text, at: toFrame(voice + word.start), until: page[w + 1] ? toFrame(voice + page[w + 1]!.start) : until})),
+      };
+      subtitles.push(shown);
+      if (line.captions ?? reel.captions) captions.push(shown);
+    });
   });
 
-  const frames = toFrame(t);
+  const frames = toFrame(starts.at(-1)!);
   for (const text of texts) if (text.until < 0) text.until = frames;
-  return {frames, samples: (frames * SAMPLE_RATE) / FPS, speech: spoken, shots, captions, texts, sounds, quiet, clock: {seconds: reel.clock.seconds}};
+  return {frames, samples: (frames * SAMPLE_RATE) / FPS, speech: spoken, shots, subtitles, captions, texts, sounds, quiet, clock: {seconds: reel.clock.seconds}, beat: reel.onBeat ? beatLength(frames / FPS, reel.bpm) : null};
 }
 
 /** The shot on screen at a frame. */

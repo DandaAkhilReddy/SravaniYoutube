@@ -13,8 +13,8 @@ import {parseNarration} from '../core/narration';
 /** As far as speech stays natural to the ear, the same as for a voice in src/tts/persona.ts. */
 const TEMPO_RANGE = {min: 0.8, max: 1.25} as const;
 
-/** The effects src/footage/sound.ts can make. None of them is a recording. */
-export const SOUNDS = ['whoosh', 'pop', 'ding', 'thud', 'crickets', 'rewind'] as const;
+/** The effects src/footage/sound.ts can make. None of them is a recording. A whoosh and a riser lead up to their cue. */
+export const SOUNDS = ['whoosh', 'pop', 'ding', 'thud', 'tick', 'riser', 'crickets', 'rewind'] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
 /** "@start" is the line's first frame. Any other cue is a {marker} in its words. */
@@ -38,8 +38,10 @@ const shotSchema = z.strictObject({
   ...framing,
   /** How much closer the picture creeps in over the shot, as a share of its size. */
   push: z.number().min(0).max(0.3).default(0.05),
-  /** How the shot comes in: a plain cut, a white flash, or a bump of the camera. */
-  enter: z.enum(['cut', 'flash', 'bump']).default('cut'),
+  /** Seconds the shot comes in before its cue's word: into a pause, for something that takes a moment to see. */
+  early: z.number().min(0).max(1).default(0),
+  /** How the shot comes in: a plain cut, a white flash, a bump of the camera, a fast pan or a fast zoom from the last one. */
+  enter: z.enum(['cut', 'flash', 'bump', 'whip', 'zoom']).default('cut'),
   /** A second moment in the right half of the frame, for a before and after. The shot then fills the left half. */
   beside: z.strictObject({from: z.number().min(0), to: z.number().min(0).optional(), ...framing}).optional(),
 });
@@ -47,14 +49,21 @@ const shotSchema = z.strictObject({
 const textSchema = z.strictObject({
   at: cue.default('@start'),
   /**
-   * title: the hook, very large. aside: a quiet remark in italics. tag: a label over the captions, until the next one.
-   * stamp: slammed on at an angle. halves: a label for each half of a before and after.
+   * title: the hook, a giant figure behind the person and the rest of it in front. label: the step's name in tall letters
+   * on the wall, behind the person, until the next label. aside: a remark on a small card, until the line's next one.
+   * stamp: slammed on at an angle. halves: a label for each half of a before and after. confetti: some, around the person.
    */
-  kind: z.enum(['title', 'aside', 'tag', 'stamp', 'halves']),
-  /** What it says. An empty tag takes the label away. */
+  kind: z.enum(['title', 'label', 'aside', 'stamp', 'halves', 'confetti']),
+  /** What it says. An empty label takes the last one away, and confetti says nothing. */
   text: z.string().max(40),
-  /** The second, smaller part: under a title or a stamp, or the right half's label. */
+  /** The second, smaller part: of a title or a stamp, or the right half's label. */
   small: z.string().max(40).optional(),
+  /** Where a label stands: down the left or the right of the wall, down both, all over it, or across it. */
+  place: z.enum(['left', 'right', 'both', 'wall', 'across']).default('left'),
+  /** An aside that is added to the one before it instead of taking its place: "pat", "pat", "pat". */
+  joins: z.boolean().default(false),
+  /** An aside higher up, where something is shown in its usual place. */
+  high: z.boolean().default(false),
 });
 
 const lineSchema = z.strictObject({
@@ -63,12 +72,18 @@ const lineSchema = z.strictObject({
   say: z.string().min(1),
   shots: z.array(shotSchema).min(1),
   texts: z.array(textSchema).default([]),
-  sounds: z.array(z.strictObject({at: cue.default('@start'), sound: z.enum(SOUNDS)})).default([]),
+  /** `every`: again after so many beats of the music, to the end of the line. */
+  sounds: z.array(z.strictObject({at: cue.default('@start'), sound: z.enum(SOUNDS), every: z.number().min(0.25).max(8).optional()})).default([]),
   /** Seconds the picture has before the first word, and after the last. */
   lead: z.number().min(0).max(3).default(0),
   pause: z.number().min(0).max(3).default(0.12),
-  /** Whether the words are written on screen as they are said, and "high" where something is shown in their place. */
-  captions: z.union([z.boolean(), z.literal('high')]).default(true),
+  /**
+   * The word at each cue lands on the music's eighth notes, one each, for "Pat, pat, pat": the silences before them are
+   * opened up. A quick voice would otherwise leave each beat a picture too short to see.
+   */
+  beats: z.boolean().default(false),
+  /** Whether this line's words are written on screen as they are said, when it is not as in the rest of the reel. "high" where something is shown in their place. */
+  captions: z.union([z.boolean(), z.literal('high')]).optional(),
   /** The music stops from this cue to the end of the line. */
   quietFrom: cue.optional(),
 });
@@ -83,6 +98,10 @@ export const reelSchema = z
     clock: z.strictObject({seconds: z.number().positive()}),
     /** The beat's speed. It is bent slightly so that the video holds whole bars and loops without a seam. */
     bpm: z.number().min(60).max(180).default(104),
+    /** Every line starts on the beat, on an eighth note, and the video is whole bars long. It moves a pause by 0.15 s or so. */
+    onBeat: z.boolean().default(false),
+    /** Whether the words are written on screen as they are said. Not with asides, which say it in fewer. */
+    captions: z.boolean().default(true),
     /** How much faster than it was recorded the voice is played, its pitch kept. Changing it records nothing again. */
     tempo: z.number().min(TEMPO_RANGE.min).max(TEMPO_RANGE.max).default(1),
     lines: z.array(lineSchema).min(1),
@@ -100,6 +119,7 @@ export const reelSchema = z
       if (/[0-9]/.test(say.text)) problem('write numbers as words, or the voice may misread them', 'say');
       const known = (id: string): boolean => id === '@start' || id in say.cues;
       if (line.shots[0]!.at !== '@start') problem('its first shot has to start "@start"', 'shots', 0, 'at');
+      if (line.beats && !reel.onBeat) problem('"beats" needs the reel to be "onBeat": the line has to start on one as well', 'beats');
       const used = [...line.shots, ...line.texts, ...line.sounds].map((each) => each.at).concat(line.quietFrom ?? []);
       for (const id of new Set(used)) if (!known(id)) problem(`nothing in its words is marked {${id}}`);
       const order = line.shots.map((shot) => (shot.at === '@start' ? -1 : (say.cues[shot.at] ?? -1)));

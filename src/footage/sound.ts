@@ -4,7 +4,7 @@
  */
 import {SAMPLE_RATE} from '../core/constants';
 import type {SoundName} from './plan';
-import type {ReelTimeline} from './timeline';
+import {beatLength, type ReelTimeline} from './timeline';
 
 export type Stereo = [Float32Array, Float32Array];
 const TAU = 2 * Math.PI;
@@ -111,8 +111,8 @@ const TUNE: ReadonlyArray<readonly [number, number, number]> = [[0, 0.5, 79], [0
  */
 export function beat(samples: number, bpm: number): Stereo {
   const seconds = samples / SAMPLE_RATE;
-  const bars = Math.max(1, Math.round((seconds * bpm) / 240));
-  const beatS = seconds / (bars * 4);
+  const beatS = beatLength(seconds, bpm);
+  const bars = Math.round(seconds / (beatS * 4));
   const tail = samplesOf(1.4);
   const dry: Stereo = [new Float32Array(samples + tail), new Float32Array(samples + tail)];
   const wet: Stereo = [new Float32Array(samples + tail), new Float32Array(samples + tail)];
@@ -227,6 +227,29 @@ const EFFECTS: Record<SoundName, {make: () => Float32Array; early: number; gain:
       return render(0.4, (t) => {
         phase += (TAU * (58 + 90 * Math.exp(-t / 0.03))) / SAMPLE_RATE;
         return Math.sin(phase) * Math.exp(-t / 0.12) + band(next(), 900, 0.8).low * Math.exp(-t / 0.03) * 0.7;
+      });
+    },
+  },
+  tick: {
+    early: 0,
+    gain: 0.3,
+    make: () => {
+      const next = noise(83);
+      const band = filter();
+      return render(0.06, (t) => (band(next(), 3100, 4).band * 1.6 + Math.sin(TAU * 1900 * t) * 0.5) * Math.exp(-t / 0.009) * Math.min(1, t / 0.0006));
+    },
+  },
+  riser: {
+    early: 1.2,
+    gain: 0.34,
+    make: () => {
+      const next = noise(97);
+      const band = filter();
+      let phase = 0;
+      return render(1.2, (t) => {
+        const up = t / 1.2;
+        phase += (TAU * (220 + 700 * up * up)) / SAMPLE_RATE;
+        return (band(next(), 700 + 6500 * up * up, 1.1).band * 0.9 + Math.sin(phase) * 0.22 + Math.sin(phase * 1.5) * 0.12) * up ** 2 * Math.min(1, (1.2 - t) / 0.012);
       });
     },
   },
