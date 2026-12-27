@@ -88,6 +88,23 @@ const lineSchema = z.strictObject({
   quietFrom: cue.optional(),
 });
 
+/**
+ * A composed track. Its beats are laid on the video's: from beat `at` of the video it plays from beat `from` of its own, so
+ * that its big moments land where the video has one. What comes after its last part's end rings on over the video's
+ * beginning, for the loop. The file is never committed.
+ */
+const musicSchema = z.strictObject({
+  file: z.string().min(1),
+  /** Measured in the file, not taken from what it was asked to be: the second of its first beat, and its speed. */
+  firstBeat: z.number().min(0),
+  bpm: z.number().min(60).max(180),
+  /** The note it rests on, 0 for C to 11 for B, so that a ding is in tune with it. */
+  tonic: z.number().int().min(0).max(11).optional(),
+  parts: z.array(z.strictObject({at: z.number().min(0), from: z.number().min(0)})).min(1),
+  /** Lines the voice leaves to a song that has words of its own: one of the two is heard at a time. */
+  sings: z.array(z.string()).default([]),
+});
+
 export const reelSchema = z
   .strictObject({
     name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/),
@@ -98,6 +115,8 @@ export const reelSchema = z
     clock: z.strictObject({seconds: z.number().positive()}),
     /** The beat's speed. It is bent slightly so that the video holds whole bars and loops without a seam. */
     bpm: z.number().min(60).max(180).default(104),
+    /** Composed tracks in place of the built-in beat, by name. The first is used unless another is asked for. */
+    music: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,19}$/), musicSchema).optional(),
     /** Every line starts on the beat, on an eighth note, and the video is whole bars long. It moves a pause by 0.15 s or so. */
     onBeat: z.boolean().default(false),
     /** Whether the words are written on screen as they are said. Not with asides, which say it in fewer. */
@@ -107,6 +126,13 @@ export const reelSchema = z
     lines: z.array(lineSchema).min(1),
   })
   .superRefine((reel, ctx) => {
+    for (const [name, {parts, sings}] of Object.entries(reel.music ?? {})) {
+      const wrong = (message: string): void => ctx.addIssue({code: 'custom', path: ['music', name], message});
+      if (!reel.onBeat) wrong('a composed track is laid on the video\'s beats, which needs the reel to be "onBeat"');
+      if (parts[0]!.at !== 0) wrong('its first part has to start at beat 0');
+      for (const id of sings) if (!reel.lines.some((line) => line.id === id)) wrong(`it sings over a line "${id}", which the reel does not have`);
+      if (parts.some((part, k) => k > 0 && part.at <= parts[k - 1]!.at)) wrong('its parts are not in order');
+    }
     const seen = new Set<string>();
     reel.lines.forEach((line, i) => {
       const say = parseNarration(line.say);

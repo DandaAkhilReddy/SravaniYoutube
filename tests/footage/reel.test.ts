@@ -5,7 +5,7 @@ import {FPS, SAMPLE_RATE} from '../../src/core/constants';
 import {cropFor, whiteGains, whiteOf} from '../../src/footage/cut';
 import {ENLARGED, ENLARGER_STEP} from '../../src/footage/enlarge';
 import {reelSchema, type Reel} from '../../src/footage/plan';
-import {beat, mixReel} from '../../src/footage/sound';
+import {beat, layTrack, mixReel, type Track} from '../../src/footage/sound';
 import {CLOCK_ROLL, captionPages, clockAt, estimateSpeech, footageAt, gridOf, isBehind, lineStarts, planReel} from '../../src/footage/timeline';
 import {hearTake, heardStarts, matchWords, placeLines} from '../../src/footage/voice';
 import {PATHS} from '../../src/pipeline/paths';
@@ -114,6 +114,14 @@ describe('a recorded take', () => {
     expect(level(0.5 + a!.cues.b! + 0.2, 0.5 + a!.cues.c! - 0.04)).toBeLessThan(0.002);
   });
 
+  it('leaves out the lines a song has for itself', () => {
+    const lines = {samples: SAMPLE_RATE * 4, speech: [{id: 'a', at: 0.5, until: 1.45}, {id: 'b', at: 3, until: 3.75}]};
+    const power = (sound: Float32Array) => sound.reduce((sum, x) => sum + x * x, 0);
+    const track = placeLines(spoken, lines, ['a']);
+    expect(power(track.slice(0, 2.5 * SAMPLE_RATE))).toBe(0);
+    expect(power(track)).toBeCloseTo(power(placeLines(spoken, lines).slice(2.5 * SAMPLE_RATE)), 6);
+  });
+
   it('keeps the whole of every line when it is moved to its place', () => {
     const track = placeLines(spoken, {samples: SAMPLE_RATE * 4, speech: [{id: 'a', at: 0.5, until: 1.45}, {id: 'b', at: 3, until: 3.75}]});
     const power = (sound: Float32Array) => sound.reduce((sum, x) => sum + x * x, 0);
@@ -166,6 +174,66 @@ describe('a reel on the beat', () => {
     expect(reelSchema.safeParse({...plan, onBeat: false}).success).toBe(false);
     const loose = lineStarts({...plan, onBeat: false}, speech);
     expect(loose[1]).toBeCloseTo(speech[0]!.seconds + plan.lines[0]!.pause, 6);
+  });
+});
+
+describe('a composed track', () => {
+  // A click on every beat, each louder than the last, at a tempo a little off the video's and starting 0.03 s in.
+  const own = 60 / 101;
+  const sound = new Float32Array(SAMPLE_RATE * 20);
+  for (let k = 0; k < 32; k++) for (let i = 0; i < 200; i++) sound[Math.round((0.03 + k * own) * SAMPLE_RATE) + i] = 0.02 * (k + 1);
+  const track: Track = {sound: [sound, sound], firstBeat: 0.03, bpm: 101, parts: [{at: 0, from: 4}, {at: 8, from: 20}]};
+  const beatS = 0.6;
+  const samples = SAMPLE_RATE * beatS * 16;
+  const clickAt = (out: Float32Array, second: number): number => Math.max(...out.slice(Math.round(second * SAMPLE_RATE) + 20, Math.round(second * SAMPLE_RATE) + 120));
+
+  it('has its own beats on the beats of the video, from where each part says', () => {
+    const [left] = layTrack(samples, beatS, track, []);
+    // The first three also have the end of the track ringing over them.
+    for (let b = 3; b < 16; b++) expect(clickAt(left, b * beatS)).toBeCloseTo(0.02 * ((b < 8 ? 4 + b : 12 + b) + 1), 3);
+    // Between two beats there is nothing.
+    expect(clickAt(left, 3.5 * beatS)).toBe(0);
+  });
+
+  it('rings on over the beginning, so that the video loops', () => {
+    const [left] = layTrack(samples, beatS, track, []);
+    // Beat 0 has the first part's click, and under it the one that would have come next at the end.
+    expect(clickAt(left, 0)).toBeCloseTo(0.02 * 5 + 0.02 * 29, 3);
+  });
+
+  it('runs down to nothing before a stop', () => {
+    const steady: Track = {...track, sound: [sound.map(() => 0.5), sound.map(() => 0.5)]};
+    const [left] = layTrack(samples, beatS, steady, [3]);
+    const at = (second: number): number => left[Math.round(second * SAMPLE_RATE)]!;
+    expect(at(2.4)).toBeCloseTo(0.5, 3);
+    expect(at(2.75)).toBeLessThan(0.4);
+    expect(at(2.998)).toBeLessThan(0.05);
+  });
+
+  it('needs a reel on the beat, and parts in order from the start', () => {
+    const plan = (music: object, onBeat = true) => reelSchema.safeParse({name: 'a-test', footage: 'footage/x.mp4', clock: {seconds: 540}, onBeat, music: {song: {file: 'x.mp3', firstBeat: 0, bpm: 104, ...music}}, lines: [line('a', 'Go.', [{from: 1}])]}).success;
+    expect(plan({parts: [{at: 0, from: 4}]})).toBe(true);
+    expect(plan({parts: [{at: 0, from: 4}]}, false)).toBe(false);
+    expect(plan({parts: [{at: 2, from: 4}]})).toBe(false);
+    expect(plan({parts: [{at: 0, from: 4}, {at: 0, from: 8}]})).toBe(false);
+    expect(plan({parts: [{at: 0, from: 4}], sings: ['a']})).toBe(true);
+    expect(plan({parts: [{at: 0, from: 4}], sings: ['b']})).toBe(false);
+  });
+
+  it('is well under the voice while it speaks, and as loud as the voice in its own turn', () => {
+    const tone = (hz: number, size: number) => Float32Array.from({length: samples}, (_, i) => size * Math.sin((2 * Math.PI * hz * i) / SAMPLE_RATE));
+    const long = tone(150, 0.4);
+    const voice = Float32Array.from({length: samples}, (_, i) => (i < samples / 2 ? 0.2 * Math.sin((2 * Math.PI * 900 * i) / SAMPLE_RATE) : 0));
+    const song: Track = {sound: [long, long], firstBeat: 0, bpm: 100, parts: [{at: 0, from: 0}]};
+    const [left] = mixReel({samples, sounds: [], quiet: []}, 100, voice, {music: true, track: song});
+    // What is at 150 Hz is the song. How much of it there is, over a second.
+    const level = (from: number): number => {
+      let [re, im] = [0, 0];
+      for (let i = from * SAMPLE_RATE; i < (from + 1) * SAMPLE_RATE; i++) [re, im] = [re + left[i]! * Math.cos((2 * Math.PI * 150 * i) / SAMPLE_RATE), im + left[i]! * Math.sin((2 * Math.PI * 150 * i) / SAMPLE_RATE)];
+      return 20 * Math.log10(Math.hypot(re, im) / SAMPLE_RATE + 1e-9);
+    };
+    expect(level(7) - level(2)).toBeGreaterThan(12);
+    expect(level(7) - level(2)).toBeLessThan(17);
   });
 });
 

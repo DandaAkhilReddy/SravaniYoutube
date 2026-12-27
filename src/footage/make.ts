@@ -7,6 +7,7 @@
  * In 4K (`large`) everything is drawn once at 2160x3840, over footage that was enlarged for it, and the 1080x1920 files are
  * that same picture made smaller.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {bundle} from '@remotion/bundler';
@@ -28,7 +29,7 @@ import {buildNarrationScript} from '../tts/take';
 import {cutPicture, framesIn, probeFootage, shotKey} from './cut';
 import {cutOut} from './matte';
 import {reelSchema, type Reel} from './plan';
-import {mixReel} from './sound';
+import {mixReel, type Track} from './sound';
 import {estimateSpeech, gridOf, isBehind, planReel, type ReelProps, type ReelTimeline} from './timeline';
 import {hearTake, placeLines, polish, type Spoken} from './voice';
 
@@ -51,6 +52,27 @@ export function reelRequest(reel: Reel, config: Config) {
   return {script, request: narrationRequest(script.text, reel.language, narratorFor(config, DEFAULT_PERSONA, reel.language), config), characters: codePointLength(script.text)};
 }
 
+/** The composed track of a reel, if it has one: the one asked for, or its first. */
+async function loadTrack(reel: Reel, name?: string): Promise<Track | undefined> {
+  const names = Object.keys(reel.music ?? {});
+  if (name !== undefined && !names.includes(name)) throw new Error(`The reel has no music called "${name}". It has: ${names.join(', ') || 'none'}`);
+  const music = reel.music?.[name ?? names[0] ?? ''];
+  if (!music) return undefined;
+  const file = path.resolve(PATHS.root, music.file);
+  if (!fs.existsSync(file)) throw new Error(`The music of this reel is not here: ${music.file}. It is never committed: put your copy of it there.`);
+  const {stdout} = await ffmpeg(['-i', file, '-f', 'f32le', '-ar', String(SAMPLE_RATE), '-ac', '2', '-']);
+  const both = new Float32Array(new Uint8Array(stdout).buffer);
+  const side = (which: 0 | 1): Float32Array => Float32Array.from({length: both.length / 2}, (_, i) => both[i * 2 + which]!);
+  return {sound: [side(0), side(1)], firstBeat: music.firstBeat, bpm: music.bpm, tonic: music.tonic, parts: music.parts, sings: music.sings};
+}
+
+/** Everything the drawn picture is made from. When none of it changed, neither did the picture: only the sound is made again. */
+function drawnKey(props: ReelProps, large: boolean, served: string): string {
+  const hash = crypto.createHash('sha256').update(JSON.stringify([props, large]));
+  for (const name of ['Reel.tsx', 'index.tsx', 'look.ts', 'timeline.ts', 'matte.py']) hash.update(fs.readFileSync(path.join(PATHS.root, 'src', 'footage', name)));
+  return hash.update(fs.readFileSync(path.join(served, `${props.picture}.key`))).digest('hex');
+}
+
 export type ReelOptions = {
   name: string;
   voice: ReelVoice;
@@ -61,6 +83,8 @@ export type ReelOptions = {
   large?: boolean;
   /** Timed to the recorded voice, but without it: for a voiceover that is added later. Its script is written out as well. */
   unvoiced?: boolean;
+  /** Which of the plan's composed tracks. The first when it is left out. */
+  music?: string;
   onStage?: (stage: string) => void;
   onProgress?: (fraction: number) => void;
 };
@@ -87,6 +111,7 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
     const played = await playTake(take, reel.tempo);
     spoken = hearTake(script, played.alignment, played.samples, reel.lines.map((line) => gridOf(reel, line)));
   }
+  const track = await loadTrack(reel, options.music);
   const timeline = planReel(reel, spoken?.speech ?? reel.lines.map((line) => estimateSpeech(line, gridOf(reel, line))), footage.seconds);
 
   const dir = path.join(PATHS.out, 'reels', name, ...(voice === 'silent' ? ['preview'] : []));
@@ -114,7 +139,7 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
   const site = path.join(dir, 'site');
   fs.rmSync(site, {recursive: true, force: true});
   const serveUrl = await bundle({entryPoint: path.join(PATHS.root, 'src', 'footage', 'index.tsx'), publicDir: served, outDir: site});
-  const stem = path.join(dir, `${name}${voice === 'silent' ? '.preview' : options.unvoiced ? '.no-voice' : ''}`);
+  const stem = path.join(dir, `${name}${voice === 'silent' ? '.preview' : options.unvoiced ? '.no-voice' : ''}${options.music ? `.${options.music}` : ''}`);
   const empty = {timeline, dir, stills: [], videos: [], words: null, mix: null, checks: [], credits};
   try {
     const composition = await selectComposition({serveUrl, id: 'Reel', inputProps: props, ...browser, logLevel: 'error'});
@@ -134,25 +159,33 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
     }
 
     const silent = path.join(dir, options.large ? 'video-silent.4k.mp4' : 'video-silent.mp4');
-    await renderMedia({serveUrl, composition, inputProps: props, codec: 'h264', outputLocation: silent, muted: true, scale: times, imageFormat: 'jpeg', jpegQuality: 95, crf: options.large ? 18 : 17, ...(options.large ? {x264Preset: 'faster' as const} : {}), pixelFormat: 'yuv420p', colorSpace: 'bt709', concurrency: 4, overwrite: true, logLevel: 'error', onProgress: ({progress}) => options.onProgress?.(progress), ...browser});
+    const key = drawnKey(props, options.large === true, served);
+    const keyFile = `${silent}.key`;
+    const small = path.join(dir, 'video-silent.mp4');
+    const same = fs.existsSync(silent) && (!options.large || fs.existsSync(small)) && fs.existsSync(keyFile) && fs.readFileSync(keyFile, 'utf8') === key;
+    if (same) stage('the picture is as it was: only the sound is made again');
+    else {
+      fs.rmSync(keyFile, {force: true});
+      await renderMedia({serveUrl, composition, inputProps: props, codec: 'h264', outputLocation: silent, muted: true, scale: times, imageFormat: 'jpeg', jpegQuality: 95, crf: options.large ? 18 : 17, ...(options.large ? {x264Preset: 'faster' as const} : {}), pixelFormat: 'yuv420p', colorSpace: 'bt709', concurrency: 4, overwrite: true, logLevel: 'error', onProgress: ({progress}) => options.onProgress?.(progress), ...browser});
+    }
 
     const sizes: Array<{silent: string; suffix: string; times: 1 | 2}> = [];
     if (options.large) {
-      stage('1080p from the 4K picture');
-      const small = path.join(dir, 'video-silent.mp4');
-      await ffmpeg(['-i', silent, '-vf', `scale=${WIDTH}:${HEIGHT}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '15360', small]);
+      if (!same) stage('1080p from the 4K picture');
+      if (!same) await ffmpeg(['-i', silent, '-vf', `scale=${WIDTH}:${HEIGHT}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '15360', small]);
       sizes.push({silent, suffix: '.4k', times: 2}, {silent: small, suffix: '', times: 1});
     } else sizes.push({silent, suffix: '', times: 1});
+    if (!same) fs.writeFileSync(keyFile, key);
 
     stage('sound');
-    const placed = spoken && !options.unvoiced ? placeLines({...spoken, take: await polish(spoken.take)}, timeline) : null;
+    const placed = spoken && !options.unvoiced ? placeLines({...spoken, take: await polish(spoken.take)}, timeline, track?.sings) : null;
     const videos: string[] = [];
     const checks: string[] = [];
     const finish = async (music: boolean): Promise<MixReport> => {
-      const track = path.join(dir, music ? 'track.wav' : 'track-no-music.wav');
-      const mixed = track.replace(/\.wav$/, '.mix.wav');
-      writeWav(track, mixReel(timeline, reel.bpm, placed, {music}));
-      const report = await mixTrack({voice: track, music: null, musicGainDb: 0, targetLufs: config.audio.targetLufs, output: mixed, totalSamples: timeline.samples});
+      const wav = path.join(dir, music ? 'track.wav' : 'track-no-music.wav');
+      const mixed = wav.replace(/\.wav$/, '.mix.wav');
+      writeWav(wav, mixReel(timeline, reel.bpm, placed, {music, track}));
+      const report = await mixTrack({voice: wav, music: null, musicGainDb: 0, targetLufs: config.audio.targetLufs, output: mixed, totalSamples: timeline.samples});
       for (const size of sizes) {
         const output = `${stem}${size.suffix}${music ? '' : '.no-music'}.mp4`;
         await muxShort(size.silent, mixed, output, {seconds: timeline.frames / FPS, samples: timeline.samples});
@@ -172,7 +205,7 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
       fs.writeFileSync(words, reel.lines.map((line, i) => `${clockTime(timeline.speech[i]!.at)}  ${parseNarration(line.say).text}\n`).join(''));
     } else if (spoken) {
       words = `${stem}.srt`;
-      fs.writeFileSync(words, srtText(timeline.subtitles.map((page) => ({start: page.at / FPS, end: page.until / FPS, text: page.words.map((word) => word.text).join(' ')}))));
+      fs.writeFileSync(words, srtText(timeline.subtitles.filter((page) => !timeline.speech.some((line) => track?.sings?.includes(line.id) && page.at / FPS >= line.at - 0.05 && page.at / FPS < line.until)).map((page) => ({start: page.at / FPS, end: page.until / FPS, text: page.words.map((word) => word.text).join(' ')}))));
     }
     fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({checks, mix, frames: timeline.frames, seconds: timeline.frames / FPS, voice, credits}, null, 2));
     return {...empty, videos, words, mix, checks};

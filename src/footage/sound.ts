@@ -1,6 +1,7 @@
 /**
  * The sound under a reel's voice: a beat and a few effects, all made here from sine waves and noise. No recording and no
- * sample is used, so nothing in it can be claimed by anyone. The same video always gets the same sound.
+ * sample is used, so nothing in it can be claimed by anyone. The same video always gets the same sound. A track composed
+ * for the video can take the beat's place.
  */
 import {SAMPLE_RATE} from '../core/constants';
 import type {SoundName} from './plan';
@@ -185,7 +186,10 @@ function reverb(input: Stereo): Stereo {
 // ---------------------------------------------------------------------------
 
 /** Each effect, with how long before its cue it starts (a whoosh is loudest as the cut lands) and its level. */
-const EFFECTS: Record<SoundName, {make: () => Float32Array; early: number; gain: number}> = {
+/** The three notes of a ding when nothing says which key the music is in: C, E, G. */
+const DING = [84, 88, 91] as const;
+
+const EFFECTS: Record<SoundName, {make: (ding: readonly number[]) => Float32Array; early: number; gain: number}> = {
   whoosh: {
     early: 0.2,
     gain: 0.55,
@@ -209,9 +213,9 @@ const EFFECTS: Record<SoundName, {make: () => Float32Array; early: number; gain:
   ding: {
     early: 0,
     gain: 0.3,
-    make: () =>
+    make: (ding) =>
       render(1.5, (t) =>
-        [84, 88, 91].reduce((sum, note, i) => {
+        ding.reduce((sum, note, i) => {
           const s = t - i * 0.075;
           return s < 0 ? sum : sum + (Math.sin(TAU * hz(note) * s) + 0.32 * Math.sin(TAU * hz(note) * 2.76 * s) * Math.exp(-s / 0.08)) * Math.exp(-s / 0.42) * Math.min(1, s / 0.002) * 0.6;
         }, 0),
@@ -300,29 +304,91 @@ const level = (sound: Stereo): number => {
   return Math.sqrt(sum / (2 * sound[0].length)) || 1;
 };
 
+/** A composed track, read from its file, and where its beats are. */
+export type Track = {sound: Stereo; firstBeat: number; bpm: number; tonic?: number | undefined; parts: ReadonlyArray<{at: number; from: number}>; sings?: readonly string[]};
+
+/** Under the voice a composed track goes down by this much, and by this much more where words are understood, around 2 kHz. */
+const UNDER_VOICE = {all: -14, words: -5} as const;
+
+/** How long the music takes to run down before a silence, as a tape does when it is stopped. */
+const RUN_DOWN_S = 0.5;
+/** Two parts meet over this long, just before the beat, so that the beat itself hits in full. */
+const MEET_S = 0.012;
+/** How much of what follows the last part is laid over the beginning. */
+const RING_S = 1.6;
+
+/**
+ * A composed track, laid on the beats of a video of `samples` samples. A part starts exactly on its beat. The few parts in
+ * a thousand its tempo is off are made up by playing it that much faster or slower. Before each of `stops`, in seconds, it
+ * runs down to nothing.
+ */
+export function layTrack(samples: number, beatS: number, track: Track, stops: readonly number[]): Stereo {
+  const out: Stereo = [new Float32Array(samples), new Float32Array(samples)];
+  const own = 60 / track.bpm;
+  const length = track.sound[0].length;
+  const end = samples / SAMPLE_RATE;
+  track.parts.forEach((part, k) => {
+    const from = part.at * beatS;
+    const next = track.parts[k + 1];
+    const until = next ? next.at * beatS : end + RING_S;
+    for (let i = Math.round((from - MEET_S) * SAMPLE_RATE); i < Math.round(until * SAMPLE_RATE); i++) {
+      const t = i / SAMPLE_RATE;
+      let heard = t;
+      let gain = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (t - from) / MEET_S + 1)));
+      if (next) gain *= Math.cos((Math.PI / 2) * Math.max(0, 1 - (until - t) / MEET_S));
+      else if (t > end) gain *= Math.min(1, (until - t) / 0.7);
+      for (const stop of stops) {
+        const u = (t - (stop - RUN_DOWN_S)) / RUN_DOWN_S;
+        if (u <= 0 || u >= 1) continue;
+        heard = stop - RUN_DOWN_S + RUN_DOWN_S * (u - (u * u) / 2);
+        gain *= Math.sqrt(1 - u);
+      }
+      const at = (track.firstBeat + (part.from + heard / beatS - part.at) * own) * SAMPLE_RATE;
+      const whole = Math.floor(at);
+      if (whole < 0 || whole + 1 >= length) continue;
+      const share = at - whole;
+      // What is past the end of the video is heard at its beginning, when it plays again, and the other way round.
+      const to = (i + samples) % samples;
+      for (const side of [0, 1] as const) out[side][to]! += (track.sound[side][whole]! * (1 - share) + track.sound[side][whole + 1]! * share) * gain;
+    }
+  });
+  return out;
+}
+
 /** The whole track of a reel: the voice where there is one, the beat under it, and the effects on their cues. */
-export function mixReel(timeline: Pick<ReelTimeline, 'samples' | 'sounds' | 'quiet'>, bpm: number, voice: Float32Array | null, options: {music: boolean} = {music: true}): Stereo {
+export function mixReel(timeline: Pick<ReelTimeline, 'samples' | 'sounds' | 'quiet'>, bpm: number, voice: Float32Array | null, options: {music: boolean; track?: Track | undefined} = {music: true}): Stereo {
   const {samples} = timeline;
   const out: Stereo = [new Float32Array(samples), new Float32Array(samples)];
   if (options.music) {
-    const bed = beat(samples, bpm);
-    const set = db(-19) / level(bed);
+    const {track} = options;
+    const bed = track ? layTrack(samples, beatLength(samples / SAMPLE_RATE, bpm), track, timeline.quiet.map((gap) => gap.from)) : beat(samples, bpm);
+    // A song that takes turns with the voice is as loud as the voice when it has its turn.
+    const set = db(track && voice ? -15 : -19) / level(bed);
+    const under = track ? UNDER_VOICE.all : -8.5;
     const presence = voice ? voicePresence(voice) : null;
+    const words = [filter(), filter()] as const;
     const edge = 0.03;
     for (let i = 0; i < samples; i++) {
       const t = i / SAMPLE_RATE;
-      let gain = set * (presence ? db(-8.5 * presence[i]!) : 1);
+      const spoken = presence ? presence[i]! : 0;
+      let gain = set * db(under * spoken);
       for (const gap of timeline.quiet) {
         if (t >= gap.from && t < gap.to) gain *= Math.max(0, 1 - Math.min((t - gap.from) / edge, 1)) + Math.max(0, 1 - (gap.to - t) / edge);
       }
-      out[0][i]! += bed[0][i]! * gain;
-      out[1][i]! += bed[1][i]! * gain;
+      for (const side of [0, 1] as const) {
+        const x = bed[side][i]!;
+        const middle = track && voice ? words[side](x, 2000, 0.7).band * (db(UNDER_VOICE.words * spoken) - 1) : 0;
+        out[side][i]! += (x + middle) * gain;
+      }
     }
   }
   const made = new Map<SoundName, Float32Array>();
+  // The note the music rests on, its fifth and its octave: in tune whether it is major or minor.
+  const tonic = options.track?.tonic;
+  const ding = tonic === undefined ? DING : [0, 7, 12].map((step) => 78 + ((tonic + 6) % 12) + step);
   for (const {seconds, sound} of timeline.sounds) {
     const {make, early, gain} = EFFECTS[sound];
-    if (!made.has(sound)) made.set(sound, make());
+    if (!made.has(sound)) made.set(sound, make(ding));
     add(out, made.get(sound)!, seconds - early, gain * 0.5);
   }
   if (voice) {
