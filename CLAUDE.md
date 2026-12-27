@@ -49,4 +49,4 @@ Two formats: exactly 59 seconds (`content/storyboards/`, the default) and 150 to
 
 ## In a Claude Code cloud session
 
-The ElevenLabs key is a network secret of the environment for `api.elevenlabs.io`: the proxy adds it to each request, and it is never in the session. The environment sets `ELEVENLABS_API_KEY=proxy-injected`, because the client will not start without a value. On your own computer the key goes in `.env` (`.env.example`).
+The ElevenLabs key is a network secret of the environment, for `api.elevenlabs.io`: the proxy adds it to each request, and it is never in the session. The command line sets the placeholder its client needs. If `npm run yts -- credits` answers `fetch failed` or that the key was rejected, the secret is missing from the environment: ask for it with the credential form, never in the chat. On your own computer the key goes in `.env` (`.env.example`).

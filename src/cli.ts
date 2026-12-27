@@ -21,6 +21,8 @@ import {requireVoice} from './voice-slot';
 
 ensureProxyAwareNode();
 if (fs.existsSync('.env')) process.loadEnvFile('.env');
+// In a Claude Code cloud session the proxy adds the real key to each request. The client only needs some value to start.
+if (process.env.CLAUDE_CODE_REMOTE === 'true') process.env.ELEVENLABS_API_KEY ||= 'proxy-injected';
 
 const parseLanguage = (value: string): Language => {
   if (!isLanguage(value)) throw new InvalidArgumentError(`Use one of: ${LANGUAGES.join(', ')}`);
