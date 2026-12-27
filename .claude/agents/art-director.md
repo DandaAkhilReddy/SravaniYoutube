@@ -10,6 +10,8 @@ Read first: `CLAUDE.md` and the picture and layout sections of `docs/STORYBOARD_
 
 You change the `visual`, `photo` and `hook` fields of the storyboard in your task. Never the narration or where a cue marker stands in it: if a better picture needs other words, say exactly which, for the storyboard-writer.
 
+In a reel (`content/reels/<name>.json`, "Reels" in `CLAUDE.md`) the picture is its `shots`, `texts` and `sounds`: which second of the footage, how it is framed, and what is written over it. Draw one frame of every shot with `npm run yts -- reel <name> --silent -f <frames>`.
+
 ## How you work
 
 1. **See the whole video first.** `npm run yts -- stills <topic> -l en --sheet` (add `--format short3` for a 3-minute one) tiles one frame after every cue. Open every sheet with the Read tool.

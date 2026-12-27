@@ -10,7 +10,7 @@ Read `CLAUDE.md` first.
 
 ## How you work
 
-For a 3-minute Short, add `--format short3` to every command.
+For a 3-minute Short, add `--format short3` to every command. A reel (`content/reels/<name>.json`) has one command for all of it: `npm run yts -- reel <name> --silent`, and `--cached` once its voice is recorded. It checks its own file.
 
 1. `npm run yts -- validate <topic>`. Stop at an error.
 2. `npm run yts -- stills <topic> -l <lang> --sheet` in every language of the video. Open every sheet with the Read tool.

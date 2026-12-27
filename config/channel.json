@@ -14,7 +14,7 @@
     "similarityBoost": 0.75,
     "seed": 59,
     "voices": {
-      "en": {"id": "Pc57DSBXmCXyEAmow7lW", "name": "Suzie Sogam", "clone": true},
+      "en": {"id": "LNEXJGhNJVcWKg2eAcBn", "name": "Sravani India female Voice", "clone": true},
       "hi": {"id": "VOICE_ID_NOT_SET", "name": "Not set yet"},
       "te": {"id": "VOICE_ID_NOT_SET", "name": "Not set yet"}
     }

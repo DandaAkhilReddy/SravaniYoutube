@@ -10,7 +10,7 @@ Read `CLAUDE.md` and `docs/STORYBOARD_GUIDE.md` first, and for a 3-minute Short 
 
 ## 1. Run the checks
 
-`npm run yts -- validate <topic>` (with `--format short3` for a 3-minute one), and `npm run yts -- verify <file>` when there is a file. An error is a fix, whatever else is good.
+`npm run yts -- validate <topic>` (with `--format short3` for a 3-minute one), and `npm run yts -- verify <file>` when there is a file. An error is a fix, whatever else is good. A reel, a video cut from camera footage, has its plan in `content/reels/<name>.json` and its checks in the `report.json` beside the file; hold it to "Reels" in `CLAUDE.md`.
 
 ## 2. Look at the video itself
 
