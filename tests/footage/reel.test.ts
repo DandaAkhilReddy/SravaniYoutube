@@ -303,6 +303,9 @@ describe('the plan of a reel', () => {
     expect(bad(line('x', 'In 9 minutes.', [{from: 1}]))).toMatch(/numbers as words/);
     expect(bad(line('x', 'Hello.', [{from: 1, to: 4, speed: 2}]))).toMatch(/not both/);
     expect(bad(line('x', 'Hello.', [{from: 1}]), line('x', 'Again.', [{from: 1}]))).toMatch(/two lines have this id/);
+    expect(bad(line('x', 'Hello.', [{from: 1, to: 9, via: [5]}]))).toMatch(/runs backwards/);
+    expect(bad(line('x', 'Hello.', [{from: 9, to: 1, via: [5, 6]}]))).toMatch(/go back in time/);
+    expect(bad(line('x', 'Hello.', [{from: 9, to: 1, via: [5, 3]}]))).toBe('');
   });
 });
 
@@ -336,6 +339,15 @@ describe('the clock', () => {
   it('is left out of a shot that asks for it, and of no other', () => {
     const {shots} = planned(reel(line('flip', 'Brush, and {b}flip.', [{from: 386}, {at: 'b', from: 403, clock: false}])));
     expect(shots.map((shot) => shot.unclocked === true)).toEqual([false, true]);
+  });
+  it('stops at chosen moments on the way back, and reads the time of each', () => {
+    const back = planned(reel(line('back', 'And now all the way back to the start.', [{from: 500, to: 2, via: [400, 300, 100]}])));
+    const [shot] = back.shots;
+    expect(shot!.via).toEqual([500, 400, 300, 100, 2]);
+    const seen = Array.from({length: shot!.frames}, (_, k) => footageAt(back.shots, k));
+    expect([...new Set(seen)]).toEqual([500, 400, 300, 100, 2]);
+    expect(seen).toEqual([...seen].sort((a, b) => b - a));
+    expect([clockAt(back, 0), clockAt(back, shot!.frames - 1)]).toEqual([40, 538]);
   });
   it('stops at the finish', () => {
     for (const frame of [last!.at, last!.at + 5, timeline.frames - 1]) expect(clockAt(timeline, frame)).toBe(210);

@@ -9,7 +9,7 @@ import {ffmpeg, ffprobeJson} from '../audio/ffmpeg';
 import {FPS, HEIGHT, WIDTH} from '../core/constants';
 import {PATHS} from '../pipeline/paths';
 import {ENLARGED, ENLARGER_STEP, enlargeFrames, enlargerKey, prepareEnlarger} from './enlarge';
-import type {Framing, Shot} from './timeline';
+import {momentOf, type Framing, type Shot} from './timeline';
 
 export type Footage = {file: string; width: number; height: number; seconds: number};
 
@@ -139,7 +139,7 @@ async function cutBackwards(footage: Footage, shot: Shot, output: string, times 
   const dir = `${output}.frames`;
   fs.mkdirSync(dir, {recursive: true});
   try {
-    const at = (k: number): number => Math.min(footage.seconds - 0.1, Math.max(0, shot.from + ((shot.to - shot.from) * k) / Math.max(1, shot.frames - 1)));
+    const at = (k: number): number => Math.min(footage.seconds - 0.1, Math.max(0, momentOf(shot, k)));
     await inParallel(Array.from({length: shot.frames}, (_, k) => () => ffmpeg(['-ss', at(k).toFixed(3), '-i', footage.file, '-frames:v', '1', '-vf', picture(footage, shot, WIDTH, 'null', times), path.join(dir, `${String(k).padStart(4, '0')}.png`)])));
     await ffmpeg(['-framerate', String(FPS), '-i', path.join(dir, '%04d.png'), '-frames:v', String(shot.frames), ...ENCODE, output]);
   } finally {
@@ -161,9 +161,9 @@ export async function framesIn(file: string): Promise<number> {
 }
 
 /** Names what a shot shows: the same for the same footage, seconds and framing, at any size. */
-export function shotKey(footage: Footage, {from, to, frames, x, y, zoom, above, backwards, beside}: Shot): string {
+export function shotKey(footage: Footage, {from, to, frames, x, y, zoom, above, backwards, beside, via}: Shot): string {
   const {size, mtimeMs} = fs.statSync(footage.file);
-  return crypto.createHash('sha256').update(JSON.stringify([size, mtimeMs, {from, to, frames, x, y, zoom, above, backwards, beside}])).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify([size, mtimeMs, {from, to, frames, x, y, zoom, above, backwards, beside, via}])).digest('hex');
 }
 
 /** Large shots are kept one by one, by everything they are made from: changing one of them makes only that one again. */
@@ -198,8 +198,8 @@ export async function cutPicture(footage: Footage, shots: readonly Shot[], outpu
       fs.mkdirSync(LARGE_SHOTS, {recursive: true});
       // One after another: each uses the whole processor.
       for (const [i, shot] of shots.entries()) {
-        const {from, to, frames, x, y, zoom, above, backwards, beside} = shot;
-        const kept = path.join(LARGE_SHOTS, `${keyOf({from, to, frames, x, y, zoom, above, backwards, beside}).slice(0, 32)}.mp4`);
+        const {from, to, frames, x, y, zoom, above, backwards, beside, via} = shot;
+        const kept = path.join(LARGE_SHOTS, `${keyOf({from, to, frames, x, y, zoom, above, backwards, beside, via}).slice(0, 32)}.mp4`);
         if (!fs.existsSync(kept)) {
           onStage?.(`enlarge: shot ${i + 1} of ${shots.length}, ${frames} frames`);
           await cutLarge(footage, shot, `${kept}.part.mp4`);

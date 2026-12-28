@@ -89,6 +89,8 @@ export type Shot = Framing & {
   push: number;
   enter: 'cut' | 'flash' | 'bump' | 'whip' | 'zoom';
   backwards: boolean;
+  /** Every moment a backwards shot stops at, its first and last included. */
+  via?: number[];
   /** Without the clock. */
   unclocked?: true;
   beside?: Framing & {from: number; to?: number | undefined};
@@ -238,7 +240,7 @@ export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSecon
       if (frames < MIN_SHOT_FRAMES) throw new Error(`Line "${line.id}": the shot at ${shot.at} lasts ${frames} frames, too short to see. Move its cue, or the next one's.`);
       const last = shot.to ?? shot.from + ((shot.speed ?? 1) * (frames - 1)) / FPS;
       if (last > footageSeconds + 0.05) throw new Error(`Line "${line.id}": the shot at ${shot.at} runs to ${last.toFixed(1)} s, past the end of the footage (${footageSeconds.toFixed(1)} s).`);
-      shots.push({at, frames, from: shot.from, to: Math.min(last, footageSeconds), x: shot.x, y: shot.y, zoom: shot.zoom, ...(shot.above ? {above: shot.above} : {}), push: shot.push, enter: shot.enter, backwards: last < shot.from, ...(shot.clock ? {} : {unclocked: true as const}), ...(shot.beside ? {beside: shot.beside} : {})});
+      shots.push({at, frames, from: shot.from, to: Math.min(last, footageSeconds), x: shot.x, y: shot.y, zoom: shot.zoom, ...(shot.above ? {above: shot.above} : {}), push: shot.push, enter: shot.enter, backwards: last < shot.from, ...(shot.clock ? {} : {unclocked: true as const}), ...(shot.via ? {via: [shot.from, ...shot.via, last]} : {}), ...(shot.beside ? {beside: shot.beside} : {})});
     });
 
     for (const text of line.texts) {
@@ -287,7 +289,13 @@ export const shotAt = (shots: readonly Shot[], frame: number): Shot => shots.fin
 /** The second of the footage that is on screen at a frame. */
 export function footageAt(shots: readonly Shot[], frame: number): number {
   const shot = shotAt(shots, frame);
-  const share = shot.frames <= 1 ? 0 : Math.min(1, Math.max(0, (frame - shot.at) / (shot.frames - 1)));
+  return momentOf(shot, frame - shot.at);
+}
+
+/** The second of the footage that frame `k` of a shot shows. */
+export function momentOf(shot: Pick<Shot, 'from' | 'to' | 'frames' | 'via'>, k: number): number {
+  if (shot.via) return shot.via[Math.min(shot.via.length - 1, Math.max(0, Math.floor((k * shot.via.length) / shot.frames)))]!;
+  const share = shot.frames <= 1 ? 0 : Math.min(1, Math.max(0, k / (shot.frames - 1)));
   return shot.from + (shot.to - shot.from) * share;
 }
 
