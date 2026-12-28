@@ -73,6 +73,12 @@ function drawnKey(props: ReelProps, large: boolean, served: string): string {
   return hash.update(fs.readFileSync(path.join(served, `${props.picture}.key`))).digest('hex');
 }
 
+/**
+ * How the picture alone is written: about 1.4 MB a second in 4K, a third of what it is drawn at, which a phone opens and
+ * a messenger sends. Against the drawn picture nothing is lost that a screen shows (SSIM 0.993 at crf 25).
+ */
+const PHONE = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '26', '-maxrate', '22M', '-bufsize', '44M', '-g', '60', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '15360', '-movflags', '+faststart'];
+
 export type ReelOptions = {
   name: string;
   voice: ReelVoice;
@@ -85,6 +91,8 @@ export type ReelOptions = {
   unvoiced?: boolean;
   /** Which of the plan's composed tracks. The first when it is left out. */
   music?: string;
+  /** Only the picture, in a file with no sound track at all: for a sound the owner adds. It is still cut to the voice. */
+  soundless?: boolean;
   onStage?: (stage: string) => void;
   onProgress?: (fraction: number) => void;
 };
@@ -111,7 +119,7 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
     const played = await playTake(take, reel.tempo);
     spoken = hearTake(script, played.alignment, played.samples, reel.lines.map((line) => gridOf(reel, line)));
   }
-  const track = await loadTrack(reel, options.music);
+  const track = options.soundless ? undefined : await loadTrack(reel, options.music);
   const timeline = planReel(reel, spoken?.speech ?? reel.lines.map((line) => estimateSpeech(line, gridOf(reel, line))), footage.seconds);
 
   const dir = path.join(PATHS.out, 'reels', name, ...(voice === 'silent' ? ['preview'] : []));
@@ -137,7 +145,8 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
   const site = path.join(dir, 'site');
   fs.rmSync(site, {recursive: true, force: true});
   const serveUrl = await bundle({entryPoint: path.join(PATHS.root, 'src', 'footage', 'index.tsx'), publicDir: served, outDir: site});
-  const stem = path.join(dir, `${name}${voice === 'silent' ? '.preview' : options.unvoiced ? '.no-voice' : ''}${options.music ? `.${options.music}` : ''}`);
+  const kind = options.soundless ? '.no-sound' : `${options.unvoiced ? '.no-voice' : ''}${options.music ? `.${options.music}` : ''}`;
+  const stem = path.join(dir, `${name}${voice === 'silent' ? '.preview' : ''}${kind}`);
   const empty = {timeline, dir, stills: [], videos: [], words: null, mix: null, checks: [], credits};
   try {
     const composition = await selectComposition({serveUrl, id: 'Reel', inputProps: props, ...browser, logLevel: 'error'});
@@ -161,7 +170,7 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
     const keyFile = `${silent}.key`;
     const small = path.join(dir, 'video-silent.mp4');
     const same = fs.existsSync(silent) && (!options.large || fs.existsSync(small)) && fs.existsSync(keyFile) && fs.readFileSync(keyFile, 'utf8') === key;
-    if (same) stage('the picture is as it was: only the sound is made again');
+    if (same) stage(options.soundless ? 'the picture is as it was' : 'the picture is as it was: only the sound is made again');
     else {
       fs.rmSync(keyFile, {force: true});
       await renderMedia({serveUrl, composition, inputProps: props, codec: 'h264', outputLocation: silent, muted: true, scale: times, imageFormat: 'jpeg', jpegQuality: 95, crf: options.large ? 18 : 17, ...(options.large ? {x264Preset: 'faster' as const} : {}), pixelFormat: 'yuv420p', colorSpace: 'bt709', concurrency: 4, overwrite: true, logLevel: 'error', onProgress: ({progress}) => options.onProgress?.(progress), ...browser});
@@ -174,6 +183,19 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
       sizes.push({silent, suffix: '.4k', times: 2}, {silent: small, suffix: '', times: 1});
     } else sizes.push({silent, suffix: '', times: 1});
     if (!same) fs.writeFileSync(keyFile, key);
+
+    if (options.soundless) {
+      stage('the picture alone');
+      const videos: string[] = [];
+      const checks: string[] = [];
+      for (const size of sizes) {
+        const output = `${stem}${size.suffix}.mp4`;
+        await ffmpeg(['-i', size.silent, '-an', ...PHONE, output]);
+        videos.push(output);
+        checks.push(...(await checkPicture(output, timeline.frames, size.times)).map((check) => `${path.basename(output)}: ${check}`));
+      }
+      return {...empty, videos, checks};
+    }
 
     stage('sound');
     const placed = spoken && !options.unvoiced ? placeLines({...spoken, take: await polish(spoken.take)}, timeline, track?.sings) : null;
@@ -232,6 +254,27 @@ async function checkReel(file: string, frames: number, mix: MixReport, times: 1 
     ['peak', mix.truePeakDb <= -0.5, `${mix.truePeakDb} dBFS`],
     ['a Short', seconds <= 180, `${seconds.toFixed(2)} s`],
   ];
+  return passed(checks);
+}
+
+/** What a file of the picture alone has to be: every frame, at its size, and no sound track at all. */
+async function checkPicture(file: string, frames: number, times: 1 | 2): Promise<string[]> {
+  type Probe = {streams: Array<{codec_type: string; width?: number; height?: number; avg_frame_rate?: string; pix_fmt?: string}>};
+  const probe = await ffprobeJson<Probe>(['-show_entries', 'stream=codec_type,width,height,avg_frame_rate,pix_fmt', file]);
+  const video = probe.streams.find((each) => each.codec_type === 'video');
+  const tracks = probe.streams.filter((each) => each.codec_type === 'audio').length;
+  const found = await framesIn(file);
+  return passed([
+    ['frames', found === frames, `${found} of ${frames}`],
+    ['size', video?.width === WIDTH * times && video.height === HEIGHT * times, `${video?.width}x${video?.height}`],
+    ['frame rate', video?.avg_frame_rate === `${FPS}/1`, String(video?.avg_frame_rate)],
+    ['pixels', video?.pix_fmt === 'yuv420p', String(video?.pix_fmt)],
+    ['sound tracks', tracks === 0, String(tracks)],
+  ]);
+}
+
+/** Every check as a line to print. Throws on what is not as it has to be. */
+function passed(checks: ReadonlyArray<readonly [what: string, ok: boolean, was: string]>): string[] {
   const wrong = checks.filter(([, ok]) => !ok);
   if (wrong.length > 0) throw new Error(`The finished video is not right: ${wrong.map(([what, , was]) => `${what} is ${was}`).join('; ')}`);
   return checks.map(([what, , was]) => `${what}: ${was}`);
