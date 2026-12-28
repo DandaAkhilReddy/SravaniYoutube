@@ -40,6 +40,11 @@ const shotSchema = z.strictObject({
   speed: z.number().min(0.4).max(12).optional(),
   /** Play from `from` to exactly here in however long the shot lasts. Earlier than `from`, it runs backwards. */
   to: z.number().min(0).optional(),
+  /**
+   * The seconds a shot that runs backwards stops at between `from` and `to`, a frame or so on each. Every frame of such a
+   * shot is a moment of its own, and an even run lands on ones nobody chose: a blink, a squashed cheek, half a face.
+   */
+  via: z.array(z.number().min(0)).min(1).max(60).optional(),
   ...framing,
   /** How much closer the picture creeps in over the shot, as a share of its size. */
   push: z.number().min(0).max(0.3).default(0.05),
@@ -160,6 +165,11 @@ export const reelSchema = z
       if (said.some((at, k) => k > 0 && at <= said[k - 1]!)) problem('its shots are not in the order their cues are said', 'shots');
       line.shots.forEach((shot, k) => {
         if (shot.to !== undefined && shot.speed !== undefined) problem('a shot has a speed, or a second to end on, not both', 'shots', k);
+        if (shot.via !== undefined) {
+          const moments = [shot.from, ...shot.via, shot.to ?? Number.NaN];
+          if (!(shot.to !== undefined && shot.to < shot.from)) problem('"via" is for a shot that runs backwards: give it a `to` before its `from`', 'shots', k);
+          else if (moments.some((t, i) => i > 0 && t >= moments[i - 1]!)) problem('the moments in "via" have to go back in time, between `from` and `to`', 'shots', k);
+        }
       });
     });
   });

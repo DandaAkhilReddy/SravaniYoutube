@@ -309,10 +309,13 @@ program
   .option('--cached', 'use the voice already recorded for these words and fail if there is none: free, for editing again')
   .option('--no-voice', 'with --cached: timed to the recorded voice but without it, for a voiceover added later, with its script')
   .option('--music <name>', "one of the plan's composed tracks, when it is not to be the first")
+  .option('--no-sound', 'with --cached or --silent: only the picture, in a file with no sound track, at a size a phone opens')
   .option('--4k', 'in 2160x3840 as well, from footage that is enlarged for it: about 40 minutes the first time, and then only for shots that changed')
   .option('-f, --frames <list>', 'only draw these frames, as pictures', parseFrames)
-  .action(async (name: string, options: {silent?: boolean; cached?: boolean; voice: boolean; music?: string; '4k'?: boolean; frames?: number[]}) => {
+  .action(async (name: string, options: {silent?: boolean; cached?: boolean; voice: boolean; sound: boolean; music?: string; '4k'?: boolean; frames?: number[]}) => {
     if (!options.voice && !options.cached) throw new Error('--no-voice follows a voice that is recorded already: add --cached');
+    if (!options.sound && !options.cached && !options.silent) throw new Error('--no-sound never pays for a voice: add --cached, to cut to the recorded one, or --silent');
+    if (!options.sound && options.music) throw new Error('--no-sound has no music: leave --music out');
     if (options.silent && options.cached) throw new Error('Use either --silent or --cached, not both');
     const {loadConfig} = await import('./pipeline/config');
     const {loadReel, makeReel} = await import('./footage/make');
@@ -321,7 +324,7 @@ program
     if (voice !== 'silent') requireVoice(config, [loadReel(name).language]);
     if (voice === 'tts' && options.frames) throw new Error('Pictures never pay for a voice: add --silent or --cached');
     const started = Date.now();
-    const result = await makeReel({name, voice, config, large: options['4k'] === true, unvoiced: !options.voice, ...(options.music ? {music: options.music} : {}), ...(options.frames ? {frames: options.frames} : {}), onStage: (stage) => console.log(`[reel] ${stage}`), onProgress: progress('reel')});
+    const result = await makeReel({name, voice, config, large: options['4k'] === true, unvoiced: !options.voice, soundless: !options.sound, ...(options.music ? {music: options.music} : {}), ...(options.frames ? {frames: options.frames} : {}), onStage: (stage) => console.log(`[reel] ${stage}`), onProgress: progress('reel')});
     for (const check of result.checks) console.log(`  ok   ${check}`);
     if (result.credits !== null) console.log(`[reel] the voice cost ${result.credits} credits`);
     for (const file of [...result.stills, ...result.videos, result.words]) if (file) console.log(path.relative(process.cwd(), file));
