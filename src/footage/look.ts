@@ -1,40 +1,35 @@
-/** How a reel looks: its colours, its faces, and where on the frame things go. */
+/** How a reel looks: its colours, its faces, and where on the frame things go. A cover of a magazine, not a wall of notes. */
 import {loadFont} from '@remotion/fonts';
-import baloo from '@fontsource/baloo-2/files/baloo-2-latin-800-normal.woff2';
-import serif from '@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2';
-import italic from '@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2';
+import plain from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2';
+import title from '@fontsource-variable/noto-serif-display/files/noto-serif-display-latin-standard-normal.woff2';
+import italic from '@fontsource-variable/noto-serif-display/files/noto-serif-display-latin-standard-italic.woff2';
 
-export const COLOR = {
-  cream: '#FFF4E8',
-  ink: '#2B1820',
-  rose: '#E0426F',
-  roseDeep: '#A92750',
-  leaf: '#2F6B4C',
-  gold: '#F2B544',
-} as const;
+/** Two colours for the titles: white on a wall, wine on something white. `rose` is only the time that is left. */
+export const COLOR = {white: '#FFFFFF', wine: '#8E1F43', rose: '#FF6F97', night: '#180E12'} as const;
 
-/** `serif` for the titles and the remarks, as on the cover of a magazine; `loud` for the clock and spoken captions. */
-export const FACE = {loud: '"Baloo 2", sans-serif', serif: '"Instrument Serif", serif'} as const;
+/** `title` is always set narrow and in capitals; `plain` is for the clock and small lines, its figures all as wide. */
+export const FACE = {title: '"Noto Serif Display", serif', plain: '"Inter", sans-serif'} as const;
+/** The narrow cut of the titles' face, and how tall its capitals are and where their line is, in shares of the size. */
+export const TITLE = {weight: 500, stretch: '62.5%', stretchName: 'extra-condensed', capital: 0.714, line: 0.888} as const;
 
 /**
  * Where things go, in px of a 1080x1920 frame. A Shorts, Reels or TikTok player draws its own buttons over the right edge
  * and its title over the bottom quarter, so nothing that has to be read is there.
  */
 export const PLACE = {
-  clock: {left: 56, top: 168},
-  /** The strip of wall a label runs down, from under the clock to the shoulder. */
-  label: {left: 50, right: 44, top: 336, length: 640, size: 300},
-  across: {x: 540, y: 720, size: 520},
-  captions: {centre: 505, y: 1300, high: 1090, width: 870},
-  aside: {centre: 505, y: 1300, high: 1030, width: 900},
-  figure: {right: 24, top: 250, size: 1290},
-  stamp: {y: 1236},
-  halves: {y: 912},
+  /** From edge to edge of the frame, and never taller than this. `gap` is between a title and the same title under it. */
+  title: {side: 48, top: 150, tallest: 300, gap: 44},
+  /** On a door, in the middle of its upper panel. */
+  door: {x: 540, y: 850, width: 560},
+  small: {size: 44, spacing: 0.34, gap: 38},
+  clock: {left: 48, top: 512},
+  finish: {x: 540, y: 1196, scale: 2.1},
+  captions: {centre: 540, y: 1300, high: 1090, width: 900},
 } as const;
 
 /** Holds every frame back until the faces are decoded, so none is drawn in another one. */
 export const facesLoaded = Promise.all([
-  loadFont({family: 'Baloo 2', url: baloo, weight: '800', style: 'normal', format: 'woff2'}),
-  loadFont({family: 'Instrument Serif', url: serif, weight: '400', style: 'normal', format: 'woff2'}),
-  loadFont({family: 'Instrument Serif', url: italic, weight: '400', style: 'italic', format: 'woff2'}),
+  loadFont({family: 'Inter', url: plain, weight: '100 900', style: 'normal', format: 'woff2'}),
+  loadFont({family: 'Noto Serif Display', url: title, weight: '100 900', stretch: '62.5% 100%', style: 'normal', format: 'woff2'}),
+  loadFont({family: 'Noto Serif Display', url: italic, weight: '100 900', stretch: '62.5% 100%', style: 'italic', format: 'woff2'}),
 ]);

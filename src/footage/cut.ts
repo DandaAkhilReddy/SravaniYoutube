@@ -28,16 +28,22 @@ const even = (value: number): number => Math.round(value / 2) * 2;
 
 /**
  * The part of the footage that fills a frame of `width`x`height`, around the centre asked for but never past an edge.
- * Its sides are multiples of what the enlarger takes, so that a shot shows exactly the same at both sizes.
+ * Its sides are multiples of what the enlarger takes, so that a shot shows exactly the same at both sizes. Where wall is
+ * added `above` the footage, that many rows of it, `y` counts from the top of the wall.
  */
-export function cropFor(footage: Pick<Footage, 'width' | 'height'>, framing: Framing, width = WIDTH, height = HEIGHT, step = ENLARGER_STEP): {w: number; h: number; x: number; y: number} {
+export function cropFor(footage: Pick<Footage, 'width' | 'height'>, framing: Framing, width = WIDTH, height = HEIGHT, step = ENLARGER_STEP): {w: number; h: number; x: number; y: number; above: number} {
   const aspect = width / height;
   const side = (value: number, whole: number): number => Math.min(Math.floor(whole / step), Math.round(value / step)) * step;
   const w = side(Math.min(footage.width, footage.height * aspect) / framing.zoom, footage.width);
   const h = side(Math.min(footage.height, w / aspect), footage.height);
-  const inside = (centre: number, size: number, whole: number): number => even(Math.min(whole - size, Math.max(0, centre * whole - size / 2)));
-  return {w, h, x: inside(framing.x, w, footage.width), y: inside(framing.y, h, footage.height)};
+  const above = even((framing.above ?? 0) * footage.height);
+  const inside = (centre: number, size: number, whole: number, first = 0): number => even(Math.min(whole - size, Math.max(first, centre * whole - size / 2)));
+  return {w, h, x: inside(framing.x, w, footage.width), y: inside(framing.y, h, footage.height, -above) + above, above};
 }
+
+/** Continues the wall `rows` upwards from the top edge of the footage, softened so that no speck of noise becomes a streak. */
+const wall = (rows: number, id = 0): string =>
+  rows === 0 ? '' : `split[edge${id}][all${id}];[edge${id}]crop=iw:4:0:0,scale=iw:${rows}:flags=bilinear,gblur=sigma=14:sigmaV=4[wall${id}];[wall${id}][all${id}]vstack,`;
 
 /**
  * The correction every shot gets: a phone's compression noise smoothed before enlarging, the yellow of a bathroom lamp
@@ -48,10 +54,10 @@ const CLEAN = 'hqdn3d=1.2:1.2:3:3';
 const GRADE = 'eq=brightness=0.035:contrast=1.06:saturation=1.08,colorbalance=rm=-0.02:bm=0.05:rh=-0.02:bh=0.05';
 const SHARPEN = 'unsharp=5:5:0.45:3:3:0';
 
-const picture = (footage: Footage, framing: Framing, width: number, white = 'null', times = 1): string => {
-  const {w, h, x, y} = cropFor(footage, framing, width);
+const picture = (footage: Footage, framing: Framing, width: number, white = 'null', times = 1, id = 0): string => {
+  const {w, h, x, y, above} = cropFor(footage, framing, width);
   // Coloured before it is enlarged: the same picture, for a quarter of the pixels.
-  return `${CLEAN},crop=${w}:${h}:${x}:${y},${white},${GRADE},scale=${width * times}:${HEIGHT * times}:flags=lanczos,${SHARPEN},setsar=1`;
+  return `${CLEAN},${wall(above, id)}crop=${w}:${h}:${x}:${y},${white},${GRADE},scale=${width * times}:${HEIGHT * times}:flags=lanczos,${SHARPEN},setsar=1`;
 };
 
 /** What white is made to be in every shot, before the correction above: red and blue against green, and how bright. */
@@ -99,9 +105,9 @@ async function cutLarge(footage: Footage, shot: Shot, output: string): Promise<v
   const files = parts.map((_, i) => `${output}.${i}.mp4`);
   try {
     for (const [i, part] of parts.entries()) {
-      const {w, h, x, y} = cropFor(footage, part, width);
+      const {w, h, x, y, above} = cropFor(footage, part, width);
       const white = await matchWhite(footage, part.from, part.to);
-      const correct = `${CLEAN},${played(part.from, part.to, shot.frames)},crop=${w}:${h}:${x}:${y},${white},${GRADE}`;
+      const correct = `${CLEAN},${played(part.from, part.to, shot.frames)},${wall(above)}crop=${w}:${h}:${x}:${y},${white},${GRADE}`;
       const decode = [...reads(footage.file, part.from, part.to), '-vf', correct, '-frames:v', String(shot.frames)];
       const encode = ['-vf', `scale=${width * 2}:${HEIGHT * 2}:flags=lanczos,setsar=1`, '-frames:v', String(shot.frames), ...ENCODE, files[i]!];
       await enlargeFrames(decode, {width: w, height: h}, encode);
@@ -120,7 +126,7 @@ async function cutShot(footage: Footage, shot: Shot, output: string): Promise<vo
     const [left, right] = await Promise.all([matchWhite(footage, shot.from, shot.to), matchWhite(footage, shot.beside.from, end)]);
     const graph =
       `[0:v]${played(shot.from, shot.to, shot.frames)},${picture(footage, shot, WIDTH / 2, left)}[l];` +
-      `[1:v]${played(shot.beside.from, end, shot.frames)},${picture(footage, shot.beside, WIDTH / 2, right)}[r];[l][r]hstack[v]`;
+      `[1:v]${played(shot.beside.from, end, shot.frames)},${picture(footage, shot.beside, WIDTH / 2, right, 1, 1)}[r];[l][r]hstack[v]`;
     await ffmpeg([...reads(footage.file, shot.from, shot.to), ...reads(footage.file, shot.beside.from, end), '-filter_complex', graph, '-map', '[v]', '-frames:v', String(shot.frames), ...ENCODE, output]);
     return;
   }
@@ -155,9 +161,9 @@ export async function framesIn(file: string): Promise<number> {
 }
 
 /** Names what a shot shows: the same for the same footage, seconds and framing, at any size. */
-export function shotKey(footage: Footage, {from, to, frames, x, y, zoom, backwards, beside}: Shot): string {
+export function shotKey(footage: Footage, {from, to, frames, x, y, zoom, above, backwards, beside}: Shot): string {
   const {size, mtimeMs} = fs.statSync(footage.file);
-  return crypto.createHash('sha256').update(JSON.stringify([size, mtimeMs, {from, to, frames, x, y, zoom, backwards, beside}])).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify([size, mtimeMs, {from, to, frames, x, y, zoom, above, backwards, beside}])).digest('hex');
 }
 
 /** Large shots are kept one by one, by everything they are made from: changing one of them makes only that one again. */
@@ -192,8 +198,8 @@ export async function cutPicture(footage: Footage, shots: readonly Shot[], outpu
       fs.mkdirSync(LARGE_SHOTS, {recursive: true});
       // One after another: each uses the whole processor.
       for (const [i, shot] of shots.entries()) {
-        const {from, to, frames, x, y, zoom, backwards, beside} = shot;
-        const kept = path.join(LARGE_SHOTS, `${keyOf({from, to, frames, x, y, zoom, backwards, beside}).slice(0, 32)}.mp4`);
+        const {from, to, frames, x, y, zoom, above, backwards, beside} = shot;
+        const kept = path.join(LARGE_SHOTS, `${keyOf({from, to, frames, x, y, zoom, above, backwards, beside}).slice(0, 32)}.mp4`);
         if (!fs.existsSync(kept)) {
           onStage?.(`enlarge: shot ${i + 1} of ${shots.length}, ${frames} frames`);
           await cutLarge(footage, shot, `${kept}.part.mp4`);

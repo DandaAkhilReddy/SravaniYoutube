@@ -14,7 +14,7 @@ import {parseNarration} from '../core/narration';
 const TEMPO_RANGE = {min: 0.8, max: 1.25} as const;
 
 /** The effects src/footage/sound.ts can make. None of them is a recording. A whoosh and a riser lead up to their cue. */
-export const SOUNDS = ['whoosh', 'pop', 'ding', 'thud', 'tick', 'riser', 'crickets', 'rewind'] as const;
+export const SOUNDS = ['whoosh', 'pop', 'ding', 'thud', 'tick', 'riser', 'crickets', 'rewind', 'shutter'] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
 /** "@start" is the line's first frame, and "@3" its third eighth note after that. Any other cue is a {marker} in its words. */
@@ -25,6 +25,11 @@ const framing = {
   x: z.number().min(0).max(1).default(0.5),
   y: z.number().min(0).max(1).default(0.5),
   zoom: z.number().min(1).max(2).default(1),
+  /**
+   * Wall that is added above the footage, as a share of its height: its top edge is continued upwards, so that a head that
+   * was filmed close to the edge has room for a title. Only where nothing but plain wall touches that edge.
+   */
+  above: z.number().min(0).max(0.3).optional(),
 };
 
 const shotSchema = z.strictObject({
@@ -42,6 +47,8 @@ const shotSchema = z.strictObject({
   early: z.number().min(0).max(1).default(0),
   /** How the shot comes in: a plain cut, a white flash, a bump of the camera, a fast pan or a fast zoom from the last one. */
   enter: z.enum(['cut', 'flash', 'bump', 'whip', 'zoom']).default('cut'),
+  /** Without the clock, where it would cover the person's face. */
+  clock: z.boolean().default(true),
   /** A second moment in the right half of the frame, for a before and after. The shot then fills the left half. */
   beside: z.strictObject({from: z.number().min(0), to: z.number().min(0).optional(), ...framing}).optional(),
 });
@@ -49,21 +56,22 @@ const shotSchema = z.strictObject({
 const textSchema = z.strictObject({
   at: cue.default('@start'),
   /**
-   * title: the hook, a giant figure behind the person and the rest of it in front. label: the step's name in tall letters
-   * on the wall, behind the person, until the next label. aside: a remark on a small card, until the line's next one.
-   * stamp: slammed on at an angle. halves: a label for each half of a before and after. confetti: some, around the person.
+   * title: a word in tall capitals across the top of the frame, behind the person, as on the cover of a magazine. It stays
+   * until the next one, or until an empty one takes it away. halves: one over each half of a before and after. finish: the
+   * clock stops, comes to the middle, and this stands after its time: "0:07 to spare".
    */
-  kind: z.enum(['title', 'label', 'aside', 'stamp', 'halves', 'confetti']),
-  /** What it says. An empty label or aside takes the last one away, and confetti says nothing. */
-  text: z.string().max(40),
-  /** The second, smaller part: of a title or a stamp, or the right half's label. */
-  small: z.string().max(40).optional(),
-  /** Where a label stands: down the left or the right of the wall, down both, all over it, or across it. */
-  place: z.enum(['left', 'right', 'both', 'wall', 'across']).default('left'),
-  /** An aside that is added to the one before it instead of taking its place: "pat", "pat", "pat". */
-  joins: z.boolean().default(false),
-  /** An aside higher up, where something is shown in its usual place. */
-  high: z.boolean().default(false),
+  kind: z.enum(['title', 'halves', 'finish']),
+  text: z.string().max(24),
+  /** The line of small capitals over a title, which can stand alone, or the title of the right half. */
+  small: z.string().max(32).optional(),
+  /** How many times a title is written, one under the other. Nine fill the frame. */
+  times: z.number().int().min(1).max(9).default(1),
+  /** Where a title stands: across the top, or on a door nobody is in front of. */
+  place: z.enum(['top', 'door']).default('top'),
+  /** How far across the frame a title reaches, as a share of its width: less when someone stands at the right of it. */
+  reach: z.number().min(0.4).max(1).default(1),
+  /** Dark red instead of white, for a title in front of something white. */
+  dark: z.boolean().default(false),
 });
 
 const lineSchema = z.strictObject({
@@ -119,7 +127,7 @@ export const reelSchema = z
     music: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,19}$/), musicSchema).optional(),
     /** Every line starts on the beat, on an eighth note, and the video is whole bars long. It moves a pause by 0.15 s or so. */
     onBeat: z.boolean().default(false),
-    /** Whether the words are written on screen as they are said. Not with asides, which say it in fewer. */
+    /** Whether the words are written on screen as they are said. */
     captions: z.boolean().default(true),
     /** How much faster than it was recorded the voice is played, its pitch kept. Changing it records nothing again. */
     tempo: z.number().min(TEMPO_RANGE.min).max(TEMPO_RANGE.max).default(1),

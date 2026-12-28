@@ -234,6 +234,21 @@ const EFFECTS: Record<SoundName, {make: (ding: readonly number[]) => Float32Arra
       });
     },
   },
+  // A camera: the mirror goes up, and comes down again.
+  shutter: {
+    early: 0,
+    gain: 0.6,
+    make: () => {
+      const next = noise(67);
+      const [body, edge] = [filter(), filter()];
+      const click = (t: number, long: number): number => (t < 0 ? 0 : Math.exp(-t / long) * Math.min(1, t / 0.0008));
+      return render(0.2, (t) => {
+        const shake = click(t, 0.012) + 0.7 * click(t - 0.075, 0.02);
+        const x = next();
+        return (body(x, 1500, 1.2).band + 0.8 * edge(x, 5200, 0.9).band) * shake * 1.4;
+      });
+    },
+  },
   tick: {
     early: 0,
     gain: 0.3,

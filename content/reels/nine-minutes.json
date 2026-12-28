@@ -11,10 +11,10 @@
       "say": "[excited] Nine minutes.",
       "pause": 0.2,
       "shots": [
-        {"from": 398.6, "x": 0.65, "y": 0.52, "zoom": 1.35, "push": 0.04},
-        {"at": "@2", "from": 406.25, "push": 0.06, "enter": "bump"}
+        {"from": 398.6, "x": 0.5, "y": 0.537, "zoom": 1.35, "push": 0.04},
+        {"at": "@2", "from": 406.0, "to": 406.6, "y": 0, "above": 0.06, "push": 0.05, "enter": "bump"}
       ],
-      "texts": [{"kind": "title", "text": "9", "small": "minutes to get ready"}],
+      "texts": [{"kind": "title", "text": "9 minutes", "small": "get ready in", "dark": true}],
       "sounds": [{"sound": "whoosh"}]
     },
     {
@@ -25,7 +25,7 @@
         {"from": 532.5, "to": 2.0, "push": 0},
         {"at": "me", "from": 1.95, "to": 2.65, "x": 0.58, "y": 0.34, "zoom": 1.25, "enter": "flash"}
       ],
-      "texts": [{"at": "me", "kind": "aside", "text": "get ready with me"}],
+      "texts": [{"kind": "title", "text": ""}],
       "sounds": [{"sound": "rewind"}]
     },
     {
@@ -33,35 +33,28 @@
       "say": "Serum first. {a}Pat, {b}pat, {c}pat.",
       "beats": true,
       "shots": [
-        {"from": 15.0, "x": 0.72, "y": 0.4, "zoom": 1.35, "enter": "whip"},
-        {"at": "a", "from": 25.7, "x": 0.45, "y": 0.27, "zoom": 1.2},
-        {"at": "b", "from": 26.1, "x": 0.45, "y": 0.27, "zoom": 1.3},
-        {"at": "c", "from": 26.5, "x": 0.45, "y": 0.27, "zoom": 1.4}
+        {"from": 14.0, "speed": 1.25, "x": 0.55, "y": 0, "zoom": 1.05, "enter": "whip"},
+        {"at": "a", "from": 25.7, "x": 0.5, "y": 0.485, "zoom": 1.1},
+        {"at": "b", "from": 26.1, "x": 0.52, "y": 0.442, "zoom": 1.2},
+        {"at": "c", "from": 26.5, "x": 0.53, "y": 0, "zoom": 1.3}
       ],
       "texts": [
-        {"at": "a", "kind": "label", "text": "serum"},
-        {"at": "a", "kind": "aside", "text": "pat"},
-        {"at": "b", "kind": "aside", "text": "pat", "joins": true},
-        {"at": "c", "kind": "aside", "text": "pat", "joins": true}
+        {"kind": "title", "text": "serum", "reach": 0.78},
+        {"at": "a", "kind": "title", "text": ""}
       ],
-      "sounds": [{"sound": "whoosh"}, {"at": "a", "sound": "pop"}, {"at": "b", "sound": "pop"}, {"at": "c", "sound": "pop"}]
+      "sounds": [{"sound": "whoosh"}]
     },
     {
       "id": "cream",
       "say": "Moisturiser, {both}both hands. {fan}Now fan yourself like you're {star}famous.",
       "pause": 0.25,
       "shots": [
-        {"from": 52.7, "x": 0.62, "y": 0.42, "zoom": 1.15, "enter": "bump"},
-        {"at": "both", "from": 56.0, "x": 0.56, "y": 0.42, "zoom": 1.15},
-        {"at": "fan", "from": 65.2, "x": 0.56, "y": 0.34, "zoom": 1.15},
-        {"at": "star", "from": 67.6, "x": 0.58, "y": 0.42, "zoom": 1.45, "enter": "bump"}
+        {"from": 52.7, "x": 0.565, "y": 0, "zoom": 1.15, "above": 0.08, "enter": "bump"},
+        {"at": "both", "from": 56.0, "x": 0.58, "y": 0, "zoom": 1.15, "above": 0.04},
+        {"at": "fan", "from": 65.2, "x": 0.54, "y": 0.46, "zoom": 1.1},
+        {"at": "star", "from": 67.6, "x": 0.56, "y": 0.406, "zoom": 1.45, "enter": "bump"}
       ],
-      "texts": [
-        {"kind": "label", "text": "moisturiser"},
-        {"at": "both", "kind": "aside", "text": "both hands", "high": true},
-        {"at": "fan", "kind": "aside", "text": "now fan yourself"},
-        {"at": "star", "kind": "aside", "text": "like you're famous"}
-      ]
+      "texts": [{"kind": "title", "text": "moisturiser"}]
     },
     {
       "id": "one",
@@ -69,30 +62,24 @@
       "beats": true,
       "pause": 0.2,
       "shots": [
-        {"from": 84.2, "x": 0.64, "y": 0.36, "zoom": 1.2, "enter": "whip"},
-        {"at": "a", "from": 87.0, "x": 0.62, "y": 0.22, "zoom": 1.6},
-        {"at": "b", "from": 91.2, "x": 0.52, "y": 0.22, "zoom": 1.6},
-        {"at": "c", "from": 96.0, "x": 0.55, "y": 0.2, "zoom": 1.6},
-        {"at": "d", "from": 118.55, "x": 0.58, "y": 0.27, "zoom": 1.35}
+        {"from": 84.2, "x": 0.58, "y": 0, "zoom": 1.2, "above": 0.066, "enter": "whip"},
+        {"at": "a", "from": 87.0, "x": 0.58, "y": 0, "zoom": 1.35, "above": 0.065},
+        {"at": "b", "from": 91.2, "x": 0.58, "y": 0, "zoom": 1.35, "above": 0.065},
+        {"at": "c", "from": 96.0, "x": 0.5, "y": 0, "zoom": 1.35, "above": 0.06},
+        {"at": "d", "from": 118.55, "x": 0.62, "y": 0, "zoom": 1.35, "above": 0.077}
       ],
-      "texts": [
-        {"kind": "label", "text": "concealer"},
-        {"at": "a", "kind": "aside", "text": "dot"},
-        {"at": "b", "kind": "aside", "text": "dot", "joins": true},
-        {"at": "c", "kind": "aside", "text": "dot", "joins": true},
-        {"at": "d", "kind": "aside", "text": "blend"}
-      ],
-      "sounds": [{"sound": "whoosh"}, {"at": "a", "sound": "pop"}, {"at": "b", "sound": "pop"}, {"at": "c", "sound": "pop"}]
+      "texts": [{"kind": "title", "text": "concealer"}],
+      "sounds": [{"sound": "whoosh"}]
     },
     {
       "id": "two",
       "say": "More concealer. {b}Blend.",
       "pause": 0.2,
       "shots": [
-        {"from": 133.6, "x": 0.6, "y": 0.24, "zoom": 1.5, "enter": "bump"},
-        {"at": "b", "from": 157.8, "x": 0.5, "y": 0.27, "zoom": 1.45}
+        {"from": 133.6, "x": 0.56, "y": 0, "zoom": 1.35, "above": 0.104, "enter": "bump"},
+        {"at": "b", "from": 157.8, "x": 0.52, "y": 0, "zoom": 1.35, "above": 0.104}
       ],
-      "texts": [{"kind": "label", "text": "concealer", "place": "both"}, {"kind": "aside", "text": "more"}, {"at": "b", "kind": "aside", "text": "blend"}],
+      "texts": [{"kind": "title", "text": "concealer", "times": 2}],
       "sounds": [{"sound": "thud"}]
     },
     {
@@ -100,20 +87,23 @@
       "say": "Even more concealer. {b}Still blending.",
       "pause": 0.35,
       "shots": [
-        {"from": 217.2, "x": 0.56, "y": 0.28, "zoom": 1.5, "enter": "zoom"},
-        {"at": "b", "from": 226.6, "speed": 1.5, "x": 0.54, "y": 0.24, "zoom": 1.45}
+        {"from": 217.2, "x": 0.58, "y": 0, "zoom": 1.35, "above": 0.014, "enter": "zoom"},
+        {"at": "b", "from": 226.6, "speed": 1.5, "x": 0.63, "y": 0, "zoom": 1.35, "above": 0.139}
       ],
-      "texts": [{"kind": "label", "text": "concealer", "place": "wall"}, {"kind": "aside", "text": "even more"}, {"at": "b", "kind": "aside", "text": "still blending"}],
-      "sounds": [{"sound": "whoosh"}, {"sound": "thud"}]
+      "texts": [{"kind": "title", "text": "concealer", "times": 9, "dark": true}],
+      "sounds": [
+        {"sound": "whoosh"},
+        {"sound": "thud"}
+      ]
     },
     {
       "id": "blush",
       "say": "Blush. {b}Look alive.",
       "shots": [
-        {"from": 259.6, "speed": 1.6, "x": 0.58, "y": 0.28, "zoom": 1.35, "enter": "whip"},
-        {"at": "b", "from": 268.2, "speed": 1.6, "x": 0.52, "y": 0.28, "zoom": 1.45}
+        {"from": 261.0, "speed": 1.6, "x": 0.48, "y": 0, "zoom": 1.3, "above": 0.02, "enter": "whip"},
+        {"at": "b", "from": 268.2, "speed": 1.6, "x": 0.48, "y": 0, "zoom": 1.3, "above": 0.015}
       ],
-      "texts": [{"kind": "label", "text": "blush"}, {"at": "b", "kind": "aside", "text": "look alive"}],
+      "texts": [{"kind": "title", "text": "blush"}],
       "sounds": [{"sound": "whoosh"}]
     },
     {
@@ -121,10 +111,13 @@
       "say": "Gloss. {b}This one.",
       "pause": 0.3,
       "shots": [
-        {"from": 331.0, "x": 0.72, "y": 0.2, "zoom": 1.5, "enter": "bump"},
+        {"from": 334.6, "x": 0.583, "y": 0, "zoom": 1.2, "above": 0.133, "enter": "bump"},
         {"at": "b", "from": 341.9, "x": 0.45, "y": 0.66, "zoom": 1.6}
       ],
-      "texts": [{"kind": "label", "text": "gloss"}, {"at": "b", "kind": "label", "text": ""}, {"at": "b", "kind": "aside", "text": "this one"}]
+      "texts": [
+        {"kind": "title", "text": "gloss"},
+        {"at": "b", "kind": "title", "text": ""}
+      ]
     },
     {
       "id": "gone",
@@ -135,7 +128,7 @@
         {"at": "a", "from": 346.5, "to": 369.5, "push": 0},
         {"at": "b", "from": 369.55, "to": 371.5, "push": 0}
       ],
-      "texts": [{"kind": "label", "text": ""}, {"at": "a", "kind": "label", "text": "brb", "place": "across"}, {"at": "a", "kind": "aside", "text": "(the clock keeps going)"}, {"at": "b", "kind": "aside", "text": ""}],
+      "texts": [{"at": "a", "kind": "title", "text": "brb", "place": "door", "dark": true}],
       "sounds": [{"at": "a", "sound": "crickets"}],
       "quietFrom": "a"
     },
@@ -145,66 +138,81 @@
       "pause": 0.85,
       "shots": [
         {"from": 371.95, "x": 0.52, "y": 0.47, "zoom": 1.5, "push": 0.1, "enter": "flash"},
-        {"at": "b", "early": 0.27, "from": 386.0, "speed": 1.2, "x": 0.66, "y": 0.3, "zoom": 1.35},
-        {"at": "c", "from": 403.8, "to": 405.95, "x": 0.45, "y": 0.42, "zoom": 1.08, "enter": "whip"}
+        {"at": "b", "early": 0.27, "from": 386.0, "speed": 1.2, "x": 0.615, "y": 0, "zoom": 1.3, "above": 0.035},
+        {"at": "c", "from": 403.8, "to": 405.95, "x": 0.5, "y": 0.481, "zoom": 1.08, "enter": "whip", "clock": false}
       ],
       "texts": [
-        {"kind": "label", "text": ""},
-        {"kind": "aside", "text": "I'm back"},
-        {"at": "b", "kind": "aside", "text": "brush"},
-        {"at": "c", "kind": "aside", "text": "flip", "joins": true}
+        {"kind": "title", "text": ""},
+        {"at": "b", "kind": "title", "text": "hair"}
       ],
-      "sounds": [{"sound": "thud"}, {"at": "c", "sound": "whoosh"}]
+      "sounds": [
+        {"sound": "thud"},
+        {"at": "c", "sound": "whoosh"}
+      ]
     },
     {
       "id": "necklace",
       "say": "Necklace. {b}Easy. [pause] {c}Not easy.",
       "pause": 0.55,
       "shots": [
-        {"from": 412.0, "x": 0.62, "y": 0.5, "zoom": 1.2, "enter": "bump"},
-        {"at": "b", "from": 416.2, "x": 0.6, "y": 0.3, "zoom": 1.2},
-        {"at": "c", "from": 419.8, "to": 425.4, "x": 0.6, "y": 0.34, "zoom": 1.2}
+        {"from": 412.0, "x": 0.583, "y": 0, "zoom": 1.2, "above": 0.051, "enter": "bump"},
+        {"at": "b", "from": 417.0, "x": 0.583, "y": 0, "zoom": 1.2, "above": 0.098},
+        {"at": "c", "from": 419.8, "to": 425.4, "x": 0.583, "y": 0.517, "zoom": 1.2}
       ],
-      "texts": [
-        {"kind": "label", "text": "necklace"},
-        {"at": "b", "kind": "aside", "text": "easy"},
-        {"at": "c", "kind": "aside", "text": "not easy"}
-      ]
+      "texts": [{"kind": "title", "text": "necklace"}]
     },
     {
       "id": "braid",
       "say": "One {q}quick braid.",
       "pause": 0.2,
-      "shots": [{"from": 505.5, "to": 519.0, "x": 0.56, "y": 0.47, "zoom": 1.25, "enter": "whip"}],
-      "texts": [{"kind": "label", "text": "braid"}, {"kind": "aside", "text": "hurry"}, {"at": "q", "kind": "aside", "text": "hurry", "joins": true}],
-      "sounds": [{"sound": "whoosh"}, {"sound": "tick", "every": 0.5}]
+      "shots": [{"from": 505.5, "to": 519.0, "x": 0.57, "y": 0, "zoom": 1.15, "above": 0.035, "enter": "whip"}],
+      "texts": [{"kind": "title", "text": "braid"}],
+      "sounds": [
+        {"sound": "whoosh"},
+        {"sound": "tick", "every": 0.5}
+      ]
     },
     {
       "id": "done",
       "say": "[excited] And, {yes}done! {time}Eight fifty-three.",
       "pause": 0.35,
-      "shots": [{"from": 529.7, "to": 532.55, "x": 0.52, "y": 0.4, "zoom": 1.1, "push": 0.03, "enter": "flash"}],
-      "texts": [{"kind": "label", "text": ""}, {"at": "yes", "kind": "label", "text": "done", "place": "wall"}, {"at": "yes", "kind": "confetti", "text": ""}, {"at": "time", "kind": "aside", "text": "in 8:53"}],
-      "sounds": [{"at": "yes", "sound": "riser"}, {"at": "yes", "sound": "thud"}, {"at": "yes", "sound": "ding"}]
+      "shots": [
+        {"from": 529.7, "x": 0.53, "y": 0, "zoom": 1.1, "above": 0.03, "push": 0.02},
+        {"at": "yes", "from": 530.75, "to": 532.55, "x": 0.55, "y": 0, "zoom": 1.25, "above": 0.05, "push": 0.04, "enter": "flash"}
+      ],
+      "texts": [
+        {"kind": "title", "text": ""},
+        {"at": "yes", "kind": "title", "text": "done"},
+        {"at": "time", "kind": "title", "text": "8:53"}
+      ],
+      "sounds": [
+        {"at": "yes", "sound": "riser"},
+        {"at": "yes", "sound": "shutter"},
+        {"at": "yes", "sound": "thud"},
+        {"at": "yes", "sound": "ding"}
+      ]
     },
     {
       "id": "spare",
       "say": "Seven seconds to spare.",
       "pause": 0.55,
-      "shots": [{"from": 2.0, "to": 2.5, "x": 0.58, "y": 0.42, "zoom": 1, "push": 0.02, "beside": {"from": 530.8, "to": 531.5, "x": 0.51, "y": 0.42, "zoom": 1}, "enter": "bump"}],
+      "shots": [{"from": 2.0, "to": 2.5, "x": 0.58, "y": 0, "zoom": 1, "above": 0.042, "push": 0.02, "beside": {"from": 530.8, "to": 531.5, "x": 0.51, "y": 0, "zoom": 1, "above": 0.012}, "enter": "bump"}],
       "texts": [
-        {"kind": "label", "text": ""},
+        {"kind": "title", "text": ""},
         {"kind": "halves", "text": "before", "small": "after"},
-        {"kind": "stamp", "text": "7 seconds", "small": "to spare"}
+        {"kind": "finish", "text": "to spare"}
       ],
-      "sounds": [{"sound": "thud"}, {"sound": "ding"}]
+      "sounds": [
+        {"sound": "thud"},
+        {"sound": "ding"}
+      ]
     },
     {
       "id": "loop",
       "say": "[curious] So, could you get ready in...",
       "pause": 0.1,
-      "shots": [{"from": 530.8, "speed": 0.9, "x": 0.58, "y": 0.32, "zoom": 1.35, "push": 0.05}],
-      "texts": [{"kind": "aside", "text": "could you do it in…"}]
+      "shots": [{"from": 530.8, "speed": 0.9, "x": 0.56, "y": 0.37, "zoom": 1.35, "push": 0.05}],
+      "texts": [{"kind": "title", "text": "", "small": "could you get ready in"}]
     }
   ]
 }

@@ -123,14 +123,12 @@ export async function makeReel(options: ReelOptions): Promise<ReelResult> {
 
   // A title on the wall needs to know where the person is, in every frame of the shots it is seen in.
   const covered = (from: number, until: number): boolean => timeline.texts.some((text) => isBehind(text) && text.at < until && text.until > from);
-  // Behind these two a person comes or goes: they stand in the middle, and not on the free side of the wall.
-  const crossed = (from: number, until: number): boolean => timeline.texts.some((text) => (text.kind === 'title' || text.place === 'across') && text.at < until && text.until > from);
   const drawn = (from: number, until: number): boolean => !options.frames || options.frames.some((frame) => frame >= from && frame < until);
   const withTitles = timeline.shots.filter((shot) => covered(shot.at, shot.at + shot.frames) && drawn(shot.at, shot.at + shot.frames));
-  await cutOut(path.join(served, picture), withTitles.map((shot) => ({at: shot.at, frames: shot.frames, key: shotKey(footage, shot), moving: crossed(shot.at, shot.at + shot.frames)})), served, stage);
+  await cutOut(path.join(served, picture), withTitles.map((shot) => ({at: shot.at, frames: shot.frames, key: shotKey(footage, shot)})), served, stage);
 
-  const {frames, shots, captions, texts, quiet, clock, beat} = timeline;
-  const props: ReelProps = {frames, shots, captions, texts, quiet, clock, beat, picture};
+  const {frames, shots, captions, texts, clock} = timeline;
+  const props: ReelProps = {frames, shots, captions, texts, clock, picture};
   fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(timeline, null, 2));
 
   stage('draw');

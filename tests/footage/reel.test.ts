@@ -154,7 +154,7 @@ describe('a reel on the beat', () => {
 
   it('draws a title or a sound to the beat when no cut comes with it, and only a little', () => {
     const at = (x: number) => {
-      const own = reelSchema.parse({...plan, lines: [line('a', 'And, {yes}done!', [{from: 10}], {texts: [{at: 'yes', kind: 'label', text: 'done'}], sounds: [{at: 'yes', sound: 'ding'}]})]});
+      const own = reelSchema.parse({...plan, lines: [line('a', 'And, {yes}done!', [{from: 10}], {texts: [{at: 'yes', kind: 'title', text: 'done'}], sounds: [{at: 'yes', sound: 'ding'}]})]});
       const said = {seconds: 1.8, cues: {yes: x}, words: [{text: 'And,', start: 0, end: 0.4}, {text: 'done!', start: x, end: 1.8}]};
       const {sounds, texts} = planReel(own, [said], 533);
       return [sounds[0]!.seconds, texts[0]!.at];
@@ -185,7 +185,7 @@ describe('a file for a song that is added later', () => {
       expect(power(sound, false), sound).toBe(0);
       expect(power(sound, true), sound).toBeGreaterThan(0.01);
     }
-    for (const sound of ['whoosh', 'thud', 'rewind']) expect(power(sound, false), sound).toBeGreaterThan(0.01);
+    for (const sound of ['whoosh', 'thud', 'rewind', 'shutter']) expect(power(sound, false), sound).toBeGreaterThan(0.01);
   });
 });
 
@@ -254,30 +254,31 @@ describe('the titles of a reel', () => {
   const plan = reelSchema.parse({
     name: 'a-test', footage: 'footage/x.mp4', clock: {seconds: 540}, bpm: 100, onBeat: true, captions: false,
     lines: [
-      line('a', 'Serum first. {x}Pat, {y}pat. {z}Good.', shot, {texts: [{kind: 'label', text: 'serum'}, {at: 'x', kind: 'aside', text: 'pat'}, {at: 'y', kind: 'aside', text: 'pat', joins: true}, {at: 'z', kind: 'aside', text: 'good'}]}),
+      line('a', 'Serum first. {x}Pat, {y}pat. {z}Good.', shot, {texts: [{kind: 'title', text: 'serum'}, {at: 'x', kind: 'title', text: 'more', times: 2}, {at: 'y', kind: 'title', text: 'more', times: 9, dark: true}]}),
       line('b', 'And then I disappear.', shot, {sounds: [{sound: 'tick', every: 1}]}),
-      line('c', "I'm back.", shot, {texts: [{kind: 'label', text: ''}, {kind: 'aside', text: 'back'}, {at: '@1', kind: 'aside', text: ''}, {kind: 'stamp', text: 'yes'}]}),
+      line('c', "I'm back.", shot, {texts: [{kind: 'title', text: ''}, {kind: 'finish', text: 'to spare'}, {at: '@2', kind: 'title', text: '', small: 'could you'}]}),
     ],
   });
   const timeline = planReel(plan, plan.lines.map((each) => estimateSpeech(each)), 533);
   const at = timeline.speech.map((said) => Math.round(said.at * FPS));
 
-  it('keeps a label up until the next one, or until an empty one takes it away', () => {
-    expect(timeline.texts.filter((text) => text.kind === 'label')).toEqual([{kind: 'label', text: 'serum', place: 'left', at: 0, until: at[2]}]);
+  const titles = timeline.texts.filter((text) => text.kind === 'title');
+
+  it('keeps a title up until the next one, or until an empty one takes it away', () => {
+    expect(titles.map(({text, small}) => text || small)).toEqual(['serum', 'more', 'more', 'could you']);
+    expect(titles[0]).toEqual({kind: 'title', text: 'serum', times: 1, kept: 0, at: 0, until: titles[1]!.at});
+    expect(titles[2]!.until).toBe(at[2]);
+    // A small line alone is a title too, and the last one stays to the end.
+    expect(titles[3]!.at).toBeGreaterThan(at[2]!);
+    expect(titles[3]!.until).toBe(timeline.frames);
   });
 
-  it('puts an aside in the place of the last one, or beside it when it joins it', () => {
-    const [pats, good, back] = timeline.texts.filter((text) => text.kind === 'aside');
-    expect(pats!.parts!.map((part) => part.text)).toEqual(['pat', 'pat']);
-    expect(pats!.parts![1]!.at).toBeGreaterThan(pats!.at);
-    expect(pats!.until).toBe(good!.at);
-    expect(good!.until).toBe(at[1]);
-    // An empty one takes it away again.
-    expect(back!.until).toBe(at[2]! + Math.round(0.3 * FPS) - 1);
+  it('keeps the rows that are there already when a title says the same again', () => {
+    expect(titles.map(({times, kept}) => [times, kept])).toEqual([[1, 0], [2, 0], [9, 2], [1, 0]]);
   });
 
   it('asks for the person only where something stands behind them', () => {
-    expect(timeline.texts.filter(isBehind).map((text) => text.kind)).toEqual(['label']);
+    expect(timeline.texts.filter((text) => !isBehind(text)).map((text) => text.kind)).toEqual(['finish']);
   });
 
   it('repeats a sound on the beat to the end of its line', () => {
@@ -292,10 +293,6 @@ describe('the titles of a reel', () => {
     expect(timeline.subtitles.flatMap((page) => page.words.map((word) => word.text)).join(' ')).toBe("Serum first. Pat, pat. Good. And then I disappear. I'm back.");
   });
 
-  it('knows the beat the music really has', () => {
-    expect(timeline.beat).toBeCloseTo(0.6, 2);
-    expect(planReel({...plan, onBeat: false}, plan.lines.map((each) => estimateSpeech(each)), 533).beat).toBeNull();
-  });
 });
 
 describe('the plan of a reel', () => {
@@ -322,7 +319,7 @@ describe('the clock', () => {
   const plan = reel(
     line('one', 'Now the first of the lines.', [{from: 40}]),
     line('two', 'Then a much later one.', [{from: 300, to: 330}]),
-    line('last', 'Made it.', [{from: 1}], {texts: [{kind: 'stamp', text: 'made it'}]}),
+    line('last', 'Made it.', [{from: 1}], {texts: [{kind: 'finish', text: 'to spare'}]}),
   );
   const timeline = planned(plan);
   const [, second, last] = timeline.shots;
@@ -336,7 +333,11 @@ describe('the clock', () => {
     const run = Array.from({length: CLOCK_ROLL + 1}, (_, k) => clockAt(timeline, second!.at - 1 + k));
     expect(run).toEqual([...run].sort((a, b) => b - a));
   });
-  it('stops when the stamp comes down', () => {
+  it('is left out of a shot that asks for it, and of no other', () => {
+    const {shots} = planned(reel(line('flip', 'Brush, and {b}flip.', [{from: 386}, {at: 'b', from: 403, clock: false}])));
+    expect(shots.map((shot) => shot.unclocked === true)).toEqual([false, true]);
+  });
+  it('stops at the finish', () => {
     for (const frame of [last!.at, last!.at + 5, timeline.frames - 1]) expect(clockAt(timeline, frame)).toBe(210);
   });
 });
@@ -348,6 +349,20 @@ describe('the picture and the sound', () => {
       expect(x >= 0 && y >= 0 && x + w <= 576 && y + h <= 1024).toBe(true);
       expect(w / h).toBeCloseTo(width / 1920, 1);
       expect([w, h, x, y].every((value) => value % 2 === 0)).toBe(true);
+    }
+  });
+  it('adds wall above the footage only as far as a shot reaches into it', () => {
+    const footage = {width: 576, height: 1024};
+    expect(cropFor(footage, {x: 0.5, y: 0, zoom: 1.25}).above).toBe(0);
+    const high = cropFor(footage, {x: 0.5, y: 0, zoom: 1.25, above: 0.1});
+    expect(high).toMatchObject({above: 102, y: 0});
+    // With the same centre in the middle of the footage, the same part of it is shown, wall or not.
+    const [plain, extended] = [cropFor(footage, {x: 0.5, y: 0.5, zoom: 1.25}), cropFor(footage, {x: 0.5, y: 0.5, zoom: 1.25, above: 0.1})];
+    expect(extended.y - extended.above).toBe(plain.y);
+    // It never reaches past the wall, nor past the bottom of the footage.
+    for (const y of [0, 0.4, 1]) {
+      const crop = cropFor(footage, {x: 0.5, y, zoom: 1.4, above: 0.13});
+      expect(crop.y >= 0 && crop.y + crop.h <= 1024 + crop.above && crop.y % 2 === 0 && crop.above % 2 === 0).toBe(true);
     }
   });
   it('crops in sizes the enlarger takes, in footage of any size', () => {

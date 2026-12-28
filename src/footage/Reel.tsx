@@ -1,16 +1,14 @@
 /**
- * A reel as it is drawn: the cut footage, the titles on the wall behind the person, and over it the clock and the remarks.
+ * A reel as it is drawn: the cut footage, a title across the top of it that stands behind the person, and a clock.
  * Every piece is a function of the frame number and the props, so a render is the same every time.
  */
 import React, {useCallback, useLayoutEffect, useRef, useState} from 'react';
-import {AbsoluteFill, Easing, OffthreadVideo, continueRender, delayRender, cancelRender, interpolate, random, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Easing, OffthreadVideo, continueRender, delayRender, cancelRender, interpolate, spring, staticFile, useCurrentFrame} from 'remotion';
 import {FPS} from '../core/constants';
-import {COLOR, FACE, PLACE} from './look';
+import {COLOR, FACE, PLACE, TITLE} from './look';
 import {clockAt, isBehind, matteName, shotAt, type Caption, type OnScreen, type ReelProps} from './timeline';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
-/** Grows from small, a little past full size, and settles: how a sticker is put down. */
-const pop = (into: number, frames = 6): number => interpolate(into, [0, frames * 0.6, frames], [0.55, 1.08, 1], clamp);
 const settle = (into: number, frames: number): number => interpolate(into, [0, frames], [1, 0], {...clamp, easing: Easing.out(Easing.cubic)});
 
 /** Frames a fast pan or zoom takes: the end of one shot and the start of the next. */
@@ -22,18 +20,14 @@ function camera(props: ReelProps, frame: number): {scale: number; aside: number;
   const next = props.shots[props.shots.indexOf(shot) + 1];
   const into = frame - shot.at;
   const creep = shot.push * interpolate(into, [0, Math.max(1, shot.frames - 1)], [0, 1], {...clamp, easing: Easing.out(Easing.quad)});
-  const bump = shot.enter === 'bump' ? 0.07 * settle(into, 8) : 0;
-  // A small push on every beat. None where the music rests.
-  const t = frame / FPS;
-  const rests = props.quiet.some((gap) => t >= gap.from && t < gap.to);
-  const beat = props.beat && !rests && !shot.backwards ? 0.013 * Math.exp(-(t % props.beat) / 0.09) : 0;
+  const bump = shot.enter === 'bump' ? 0.05 * settle(into, 9) : 0;
   const leaving = next && frame >= next.at - FAST.out ? (frame - (next.at - FAST.out) + 1) / FAST.out : 0;
   const arriving = into < FAST.in ? (1 - into / FAST.in) ** 2 : 0;
   const pan = (next?.enter === 'whip' ? -(leaving ** 2) : 0) + (shot.enter === 'whip' ? arriving : 0);
   const dive = (next?.enter === 'zoom' ? leaving ** 2 : 0) + (shot.enter === 'zoom' ? arriving : 0);
   return {
     // Wide enough that a pan never shows the edge of the picture.
-    scale: (1 + creep + bump + beat + 0.42 * dive) * (1 + 0.36 * Math.abs(pan)),
+    scale: (1 + creep + bump + 0.42 * dive) * (1 + 0.36 * Math.abs(pan)),
     aside: 0.17 * pan,
     blur: {x: 46 * Math.abs(pan) + 12 * dive, y: 12 * dive},
   };
@@ -66,251 +60,199 @@ function usePerson(wanted: boolean, frame: number): {ready: boolean; canvas: Rea
   return {ready: matte !== null, canvas: <canvas ref={canvas} style={{position: 'absolute', inset: 0, width: '100%', height: '100%'}} />, onVideoFrame};
 }
 
-/** Made anew for every frame (its key is the frame's number), so that a frame never waits with the matte of another. */
+/**
+ * Made anew for every frame (its key is the frame's number), so that a frame never waits with the matte of another. The
+ * camera moves the room and the person; a title keeps its place between them.
+ */
 const Picture: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) => {
   const shot = shotAt(props.shots, frame);
   const into = frame - shot.at;
   const behind = props.texts.filter((text) => isBehind(text) && frame >= text.at && frame < text.until);
   const {ready, canvas, onVideoFrame} = usePerson(behind.length > 0, frame);
   const {scale, aside, blur} = camera(props, frame);
-  const flash = shot.enter === 'flash' ? interpolate(into, [0, 6], [0.85, 0], clamp) : 0;
-  const moving = blur.x + blur.y > 0.5;
+  const flash = shot.enter === 'flash' ? interpolate(into, [0, 6], [0.9, 0], {...clamp, easing: Easing.out(Easing.quad)}) : 0;
+  const moved: React.CSSProperties = {
+    transform: `translateX(${(aside * 100).toFixed(3)}%) scale(${scale.toFixed(5)})`,
+    transformOrigin: shot.beside ? '50% 35%' : '50% 40%',
+    ...(blur.x + blur.y > 0.5 ? {filter: 'url(#moving)'} : {}),
+  };
   return (
-    <AbsoluteFill style={{backgroundColor: COLOR.ink, overflow: 'hidden'}}>
+    <AbsoluteFill style={{backgroundColor: COLOR.night, overflow: 'hidden'}}>
       <svg width={0} height={0} style={{position: 'absolute'}}>
         <filter id="moving" x="-10%" y="-10%" width="120%" height="120%">
           <feGaussianBlur stdDeviation={`${blur.x.toFixed(1)} ${blur.y.toFixed(1)}`} edgeMode="duplicate" />
         </filter>
       </svg>
-      <AbsoluteFill style={{transform: `translateX(${(aside * 100).toFixed(3)}%) scale(${scale.toFixed(5)})`, transformOrigin: shot.beside ? '50% 35%' : '50% 40%', ...(moving ? {filter: 'url(#moving)'} : {})}}>
+      <AbsoluteFill style={moved}>
         {ready ? <OffthreadVideo src={staticFile(props.picture)} muted style={{width: '100%', height: '100%'}} {...(onVideoFrame ? {onVideoFrame} : {})} /> : null}
-        {behind.map((text) => <Behind key={`${text.kind}-${text.at}`} text={text} frame={frame} />)}
-        {canvas}
       </AbsoluteFill>
-      {shot.beside ? <div style={{position: 'absolute', left: 535, top: 0, width: 10, height: 1920, backgroundColor: COLOR.cream}} /> : null}
+      {/* The wall is a little darker at the top, behind white letters. The person in front of it is not. */}
+      {behind.some((text) => !text.dark) ? <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(30,18,22,0.36) 0%, rgba(30,18,22,0.2) 16%, rgba(30,18,22,0) 38%)'}} /> : null}
+      {behind.map((text) => <Behind key={`${text.kind}-${text.at}`} text={text} frame={frame} />)}
+      {canvas ? <AbsoluteFill style={moved}>{canvas}</AbsoluteFill> : null}
+      {shot.beside ? <div style={{position: 'absolute', left: 538, top: 0, width: 4, height: 1920, backgroundColor: COLOR.white}} /> : null}
       {shot.backwards ? <Rewind into={into} /> : null}
-      {flash > 0 ? <AbsoluteFill style={{backgroundColor: COLOR.cream, opacity: flash}} /> : null}
-      {/* The clock is read against the top of the frame, and the remarks against the clothes: both a little darker. */}
-      <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(43,24,32,0.26) 0%, rgba(43,24,32,0) 20%, rgba(43,24,32,0) 60%, rgba(43,24,32,0.26) 100%)'}} />
+      {flash > 0 ? <AbsoluteFill style={{backgroundColor: COLOR.white, opacity: flash}} /> : null}
     </AbsoluteFill>
   );
 };
 
-const measured = new Map<string, number>();
-/** How long a word is in the titles' face, at a size of one pixel. */
-function lengthOf(text: string): number {
-  const known = measured.get(text);
-  if (known !== undefined) return known;
-  const pen = document.createElement('canvas').getContext('2d')!;
-  pen.font = `1000px ${FACE.serif}`;
-  const length = pen.measureText(text).width / 1000;
-  measured.set(text, length);
-  return length;
-}
-
-/** A word that runs down the wall, its letters lying on their left side. `left` is the edge its feet stand on. */
-const Down: React.FC<{text: string; left: number; top: number; size: number; shift?: number; opacity?: number}> = ({text, left, top, size, shift = 0, opacity = 1}) => (
-  <div style={{position: 'absolute', left, top, transformOrigin: '0 0', transform: `translate(${size * 0.74}px, ${shift}px) rotate(90deg)`, height: size * 0.74, fontFamily: FACE.serif, fontSize: size, lineHeight: 0.74, letterSpacing: '-0.015em', whiteSpace: 'nowrap', color: COLOR.rose, opacity}}>{text}</div>
-);
-
-/** What stands on the wall, behind the person. */
-const Behind: React.FC<{text: OnScreen; frame: number}> = ({text, frame}) => {
-  const into = frame - text.at;
-  const {label, figure, across} = PLACE;
-  if (text.kind === 'confetti') return <Confetti into={into} half={0} />;
-  if (text.kind === 'title') {
-    // Whole on its first frame: that frame is also what the video looks like before anyone plays it.
-    return <div style={{position: 'absolute', right: figure.right, top: figure.top, fontFamily: FACE.serif, fontSize: figure.size, lineHeight: 0.72, color: COLOR.rose}}>{text.text}</div>;
-  }
-  if (text.place === 'across') {
-    return <div style={{position: 'absolute', left: across.x, top: across.y, transform: `translate(-50%, -50%) scale(${pop(into, 8)})`, fontFamily: FACE.serif, fontSize: across.size, lineHeight: 0.8, whiteSpace: 'nowrap', color: COLOR.rose}}>{text.text}</div>;
-  }
-  if (text.place === 'wall') {
-    const size = 236;
-    const line = `${text.text} `.repeat(5);
-    const step = lengthOf(`${text.text} `) * size;
-    return (
-      <>
-        {[0, 1, 2, 3, 4, 5].map((column) => {
-          const from = into - column * 1.5;
-          const way = column % 2 ? 1 : -1;
-          // Each column is always moving, one up and the next down, and starts from outside the frame.
-          return <Down key={column} text={line} left={18 + column * 180} top={-step * (1 + (column * 0.37) % 1)} size={size} shift={way * into * 3.2 + way * settle(from, 9) * -2100} />;
-        })}
-      </>
-    );
-  }
-  const size = Math.min(label.size, label.length / lengthOf(text.text));
-  // Written down the wall from the top, so that it never passes over anyone. Room at the sides for what hangs over a line.
-  const written = (left: number, top: number, wait: number): React.ReactNode => (
-    <div style={{position: 'absolute', left: left - 50, top, width: size * 0.74 + 100, height: (label.length + 40) * (1 - settle(into - wait, 9)), overflow: 'hidden'}}>
-      <Down text={text.text} left={50} top={0} size={size} />
-    </div>
-  );
-  return (
-    <>
-      {/* A "g" hangs below its line, which is to the left here: the line moves over by as much. */}
-      {text.place === 'right' ? null : written(label.left + (/[gjpqy]/.test(text.text) ? size * 0.2 : 0), label.top, 0)}
-      {text.place === 'left' ? null : written(1080 - label.right - size * 0.74, label.top - 150, text.place === 'both' ? 3 : 0)}
-    </>
-  );
-};
-
-/** Paper thrown up from both sides. Most of it falls behind the person. What is in front stays at the sides, off the face. */
-const Confetti: React.FC<{into: number; half: 0 | 1}> = ({into, half}) => {
-  const t = into / FPS;
-  const colours = [COLOR.rose, COLOR.leaf, COLOR.gold, COLOR.cream, COLOR.rose];
-  return (
-    <>
-      {Array.from({length: half ? 30 : 64}, (_, i) => {
-        const roll = (what: string): number => random(`${half}-${i}-${what}`);
-        const side = i % 2 ? 1 : -1;
-        const speed = 3300 + roll('speed') * 3000;
-        const angle = (48 + roll('angle') * 36) * (Math.PI / 180);
-        const drag = (1 - Math.exp(-2.9 * t)) / 2.9;
-        const x = (side < 0 ? -60 : 1140) - side * Math.cos(angle) * speed * drag * (half ? 0.24 : 0.8) + Math.sin(t * 5 + roll('sway') * 6) * 26;
-        const y = 1480 - Math.sin(angle) * speed * drag + 330 * t * t;
-        // What is in front is nearer, so it is larger.
-        const width = (half ? 40 : 30) + roll('width') * (half ? 44 : 26);
-        return <div key={i} style={{position: 'absolute', left: x, top: y, width, height: width * (0.45 + roll('height') * 0.5), borderRadius: roll('round') > 0.72 ? width : 5, backgroundColor: colours[i % colours.length], transform: `rotate(${(roll('turn') * 360 + t * 420 * (roll('way') - 0.5)).toFixed(1)}deg) scaleY(${Math.cos(t * (7 + roll('flip') * 7) + i).toFixed(3)})`}} />;
-      })}
-    </>
-  );
-};
-
-/** Tape running back: lines that roll up the picture, and the two arrows of the button. */
+/** Tape running back: fine lines that roll up the picture, and a band of light. */
 const Rewind: React.FC<{into: number}> = ({into}) => (
   <AbsoluteFill>
-    <AbsoluteFill style={{backgroundImage: 'repeating-linear-gradient(180deg, rgba(43,24,32,0.30) 0px, rgba(43,24,32,0.30) 5px, rgba(43,24,32,0) 5px, rgba(43,24,32,0) 14px)', backgroundPositionY: -into * 37}} />
-    {[0, 1, 2].map((band) => (
-      <div key={band} style={{position: 'absolute', left: 0, width: 1080, height: 46 + band * 22, top: (((band * 760 - into * 173) % 2100) + 2100) % 2100 - 90, backgroundColor: COLOR.cream, opacity: 0.34}} />
-    ))}
-    <svg viewBox="0 0 220 120" style={{position: 'absolute', left: 390, top: 800, width: 300}}>
-      <path d="M106 8 L106 112 L10 60 Z M210 8 L210 112 L114 60 Z" fill={COLOR.cream} stroke={COLOR.ink} strokeWidth={8} strokeLinejoin="round" />
-    </svg>
+    <AbsoluteFill style={{backgroundImage: 'repeating-linear-gradient(180deg, rgba(24,14,18,0.24) 0px, rgba(24,14,18,0.24) 3px, rgba(24,14,18,0) 3px, rgba(24,14,18,0) 12px)', backgroundPositionY: -into * 41}} />
+    <div style={{position: 'absolute', left: 0, width: 1080, height: 420, top: 1920 - ((into * 260) % 2340), background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)'}} />
   </AbsoluteFill>
 );
 
-/** Digits that keep their place: each in a cell of its own, so a 1 next to a 0 does not make the clock shake. */
-const Digits: React.FC<{text: string; size: number}> = ({text, size}) => (
-  <span style={{display: 'inline-flex', fontFamily: FACE.loud, fontWeight: 800, fontSize: size, lineHeight: 1, height: size * 0.78, alignItems: 'center'}}>
-    {Array.from(text).map((ch, i) => (
-      <span key={i} style={{display: 'inline-block', width: size * (ch === ':' ? 0.3 : 0.58), textAlign: 'center', transform: ch === ':' ? 'translateY(-4%)' : undefined}}>
-        {ch}
-      </span>
-    ))}
-  </span>
-);
-
-const Clock: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) => {
-  const left = clockAt(props, frame);
-  const last = props.texts.find((text) => text.kind === 'stamp');
-  const made = last !== undefined && frame >= last.at;
-  const hurry = !made && left <= 60;
-  const ground = made ? COLOR.leaf : hurry ? COLOR.rose : COLOR.cream;
-  const ink = made || hurry ? COLOR.cream : COLOR.ink;
-  const share = left / props.clock.seconds;
-  const round = 2 * Math.PI * 27;
-  // In the last minute it jumps on every half beat.
-  const urge = hurry && props.beat ? 0.06 * Math.exp(-((frame / FPS) % (props.beat / 2)) / 0.07) : 0;
-  const beat = made ? pop(frame - last.at, 8) : 1 + urge;
-  return (
-    <div style={{position: 'absolute', ...PLACE.clock, display: 'flex', alignItems: 'center', gap: 20, padding: '20px 32px 20px 24px', borderRadius: 74, backgroundColor: ground, color: ink, boxShadow: '0 10px 30px rgba(43,24,32,0.30)', transform: `scale(${beat})`, transformOrigin: 'left center'}}>
-      <svg viewBox="0 0 72 72" width={84} height={84}>
-        <circle cx={36} cy={36} r={27} fill="none" stroke={ink} strokeOpacity={0.2} strokeWidth={11} />
-        {made ? (
-          <path d="M23 37 L33 47 L50 27" fill="none" stroke={ink} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
-        ) : (
-          <circle cx={36} cy={36} r={27} fill="none" stroke={hurry ? ink : COLOR.rose} strokeWidth={11} strokeLinecap="round" strokeDasharray={`${round * share} ${round}`} transform="rotate(-90 36 36)" />
-        )}
-      </svg>
-      <Digits text={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`} size={104} />
-    </div>
-  );
+type SetWord = {
+  /** Its width at a size of one pixel, and where each letter starts: where the typeface puts it next to the one before. */
+  width: number;
+  letters: Array<{letter: string; at: number}>;
 };
+const words = new Map<string, SetWord>();
+function setWord(text: string, style: 'normal' | 'italic' = 'normal'): SetWord {
+  const key = `${style} ${text}`;
+  const known = words.get(key);
+  if (known) return known;
+  const pen = document.createElement('canvas').getContext('2d')!;
+  pen.font = `${style} ${TITLE.weight} 1000px ${FACE.title}`;
+  pen.fontStretch = TITLE.stretchName;
+  const long = (part: string): number => pen.measureText(part).width / 1000;
+  const word = {width: long(text), letters: Array.from(text, (letter, i) => ({letter, at: long(text.slice(0, i + 1)) - long(letter)}))};
+  words.set(key, word);
+  return word;
+}
+const titleFace: React.CSSProperties = {fontFamily: FACE.title, fontWeight: TITLE.weight, fontStretch: TITLE.stretch, lineHeight: 1, whiteSpace: 'pre'};
 
-/** A word on a paper sticker: rose while it is said, cream after. It appears as the voice says it. */
-const Sticker: React.FC<{text: string; into: number; spoken: boolean; size: number}> = ({text, into, spoken, size}) => (
-  <span style={{display: 'inline-block', opacity: into < 0 ? 0 : 1, transform: `scale(${into < 0 ? 1 : pop(into)})`, padding: `${size * 0.1}px ${size * 0.26}px ${size * 0.02}px`, borderRadius: size * 0.26, backgroundColor: spoken ? COLOR.rose : COLOR.cream, color: spoken ? COLOR.cream : COLOR.ink, fontFamily: FACE.loud, fontWeight: 800, fontSize: size, lineHeight: 1.08, whiteSpace: 'nowrap', boxShadow: '0 8px 22px rgba(43,24,32,0.32)'}}>
-    {text}
-  </span>
-);
+/** Frames a letter takes to rise, and all of a word's letters to start. */
+const RISE = {letter: 9, word: 5} as const;
 
-const Captions: React.FC<{captions: Caption[]; frame: number}> = ({captions, frame}) => {
-  const page = captions.find((each) => frame >= each.at && frame < each.until);
-  if (!page) return null;
-  // One long word takes the whole width; three short ones share it.
-  const longest = Math.max(...page.words.map((word) => word.text.length));
-  const size = longest > 11 ? 100 : 112;
+/** A word in capitals whose tops are at `top`. Its letters rise from behind their own line, one just after the other. */
+const Word: React.FC<{text: string; left: number; width: number; top: number; tallest?: number; into: number; dark?: boolean}> = ({text, left, width, top, tallest = PLACE.title.tallest, into, dark = false}) => {
+  const word = setWord(text);
+  const size = Math.min(width / word.width, tallest / TITLE.capital);
+  const tall = TITLE.capital * size;
+  // Room for what a letter has above its capital's height and below the line. Only until it stands is it cut off there.
+  const room = 0.05 * size;
+  const step = RISE.word / Math.max(1, word.letters.length - 1);
+  const stands = into >= RISE.word + RISE.letter;
   return (
-    <div style={{position: 'absolute', left: PLACE.captions.centre - PLACE.captions.width / 2, top: page.high ? PLACE.captions.high : PLACE.captions.y, width: PLACE.captions.width, transform: 'translateY(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '16px 14px'}}>
-      {page.words.map((word, i) => (
-        <Sticker key={i} text={word.text} into={frame - word.at} spoken={frame < word.until} size={size} />
+    <div style={{position: 'absolute', left: left + (width - word.width * size) / 2 - room, top: top - room, width: word.width * size + 2 * room, height: tall + 2 * room, overflow: stands ? 'visible' : 'hidden', color: dark ? COLOR.wine : COLOR.white, ...(dark ? {mixBlendMode: 'multiply' as const} : {})}}>
+      {word.letters.map(({letter, at}, i) => (
+        <span key={i} style={{...titleFace, position: 'absolute', left: room + at * size, top: room - (TITLE.line - TITLE.capital) * size, fontSize: size, transform: `translateY(${stands ? 0 : ((tall + 2 * room) * interpolate(into - i * step, [0, RISE.letter], [1, 0], {...clamp, easing: Easing.out(Easing.poly(4))})).toFixed(2)}px)`}}>
+          {letter}
+        </span>
       ))}
     </div>
   );
 };
 
-/** A small card with a remark on it. */
-const Card: React.FC<{children: React.ReactNode; size?: number; ground?: string; ink?: string; style?: React.CSSProperties}> = ({children, size = 108, ground = COLOR.cream, ink = COLOR.ink, style}) => (
-  <div style={{padding: `${size * 0.13}px ${size * 0.33}px ${size * 0.2}px`, borderRadius: size * 0.24, backgroundColor: ground, color: ink, fontFamily: FACE.serif, fontStyle: 'italic', fontSize: size, lineHeight: 1, whiteSpace: 'nowrap', boxShadow: '0 10px 30px rgba(43,24,32,0.28)', ...style}}>{children}</div>
-);
+/** The line of small, widely spaced capitals over a title. */
+const Small: React.FC<{text: string; into: number; dark: boolean}> = ({text, into, dark}) => {
+  const {size, spacing} = PLACE.small;
+  // A long line is spaced less, to stay inside the frame. An Inter capital is about 0.68 of the size wide.
+  const spaced = Math.min(spacing, (1080 - 2 * PLACE.title.side) / (text.length * size) - 0.68);
+  return (
+    <div style={{position: 'absolute', left: 0, width: 1080, top: PLACE.title.top - 0.137 * size, textAlign: 'center', fontFamily: FACE.plain, fontWeight: 600, fontSize: size, lineHeight: 1, letterSpacing: `${spaced}em`, textIndent: `${spaced}em`, whiteSpace: 'nowrap', textTransform: 'uppercase', color: dark ? COLOR.wine : COLOR.white, opacity: interpolate(into, [0, 7], [0, 1], clamp)}}>
+      {text}
+    </div>
+  );
+};
 
-/** What is in front of everything. */
-const Text: React.FC<{text: OnScreen; frame: number}> = ({text, frame}) => {
-  const into = frame - text.at;
-  switch (text.kind) {
-    case 'label':
-      return null;
-    case 'confetti':
-      return <Confetti into={into} half={1} />;
-    case 'title':
-      return text.small ? (
-        <div style={{position: 'absolute', left: PLACE.aside.centre - 540, width: 1080, top: PLACE.aside.y, transform: 'translateY(-50%)', display: 'flex', justifyContent: 'center'}}>
-          <Card size={124}>{text.small}</Card>
-        </div>
-      ) : null;
-    case 'aside':
-      return (
-        <div style={{position: 'absolute', left: PLACE.aside.centre - PLACE.aside.width / 2, width: PLACE.aside.width, top: text.high ? PLACE.aside.high : PLACE.aside.y, transform: 'translateY(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 16}}>
-          {text.parts!.map((part) => (
-            <Card key={part.at} style={{opacity: frame < part.at ? 0 : 1, transform: `scale(${frame < part.at ? 1 : pop(frame - part.at)})`}}>{part.text}</Card>
-          ))}
-        </div>
-      );
-    case 'stamp': {
-      const slam = interpolate(into, [0, 5, 8], [2.1, 0.95, 1], {...clamp, easing: Easing.in(Easing.quad)});
-      return (
-        <div style={{position: 'absolute', left: 0, width: 1080, top: PLACE.stamp.y, transform: `translateY(-50%) rotate(-6deg) scale(${slam})`, textAlign: 'center', opacity: interpolate(into, [0, 2], [0, 1], clamp)}}>
-          <div style={{display: 'inline-block', padding: '26px 60px 40px', borderRadius: 34, backgroundColor: COLOR.leaf, boxShadow: '0 16px 40px rgba(43,24,32,0.40)', color: COLOR.cream, fontFamily: FACE.serif}}>
-            <div style={{fontSize: 206, lineHeight: 0.92, whiteSpace: 'nowrap'}}>{text.text}</div>
-            {text.small ? <div style={{fontStyle: 'italic', fontSize: 128, lineHeight: 0.95}}>{text.small}</div> : null}
-          </div>
-        </div>
-      );
-    }
-    case 'halves':
-      return (
-        <>
-          {[text.text, text.small ?? ''].map((label, half) => (
-            <div key={half} style={{position: 'absolute', left: half * 540, width: 540, top: PLACE.halves.y, display: 'flex', justifyContent: 'center', transform: `scale(${pop(into - half * 3)})`, opacity: into < half * 3 ? 0 : 1}}>
-              <Card size={84} {...(half ? {ground: COLOR.rose, ink: COLOR.cream} : {})}>{label}</Card>
-            </div>
-          ))}
-        </>
-      );
+/** What stands between the wall and the person. */
+const Behind: React.FC<{text: OnScreen; frame: number}> = ({text, frame}) => {
+  // Whole on the video's first frame, which is also what it looks like before anyone plays it. Elsewhere a frame ahead:
+  // on the cut itself the first letters are already on their way.
+  const into = text.at === 0 ? 1000 : frame - text.at + 1;
+  const {side, top, gap} = PLACE.title;
+  const dark = text.dark === true;
+  const name = text.text.toUpperCase();
+  if (text.kind === 'halves') {
+    const halves = [name, (text.small ?? '').toUpperCase()];
+    // Both as tall as the longer one can be.
+    const tall = Math.min(...halves.map((half) => (TITLE.capital * (540 - 2 * side)) / setWord(half).width));
+    return (
+      <>
+        {halves.map((half, i) => (
+          <Word key={i} text={half} left={side + i * 540} width={540 - 2 * side} top={top} tallest={tall} into={into - i * 3} dark={dark} />
+        ))}
+      </>
+    );
   }
+  if (text.door) {
+    const {x, y, width} = PLACE.door;
+    return <Word text={name} left={x - width / 2} width={width} top={y - (TITLE.capital * width) / setWord(name).width / 2} into={into} dark={dark} />;
+  }
+  const width = 1080 * (text.reach ?? 1) - 2 * side;
+  const first = top + (text.small ? 0.727 * PLACE.small.size + PLACE.small.gap : 0);
+  const pitch = name === '' ? 0 : TITLE.capital * Math.min(width / setWord(name).width, PLACE.title.tallest / TITLE.capital) + gap;
+  return (
+    <>
+      {text.small ? <Small text={text.small} into={into} dark={dark} /> : null}
+      {name === '' ? null : Array.from({length: text.times ?? 1}, (_, k) => {
+        const added = k - (text.kept ?? 0);
+        return <Word key={k} text={name} left={side} width={width} top={first + k * pitch} into={added < 0 ? 1000 : into - added * 1.5} dark={dark} />;
+      })}
+    </>
+  );
+};
+
+/** The countdown, as on a phone: dark glass, a ring for the time that is left, and the time. */
+const Clock: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) => {
+  const left = clockAt(props, frame);
+  const finish = props.texts.find((text) => text.kind === 'finish');
+  const over = finish !== undefined && frame >= finish.at;
+  const hurry = !over && left <= 60;
+  const share = left / props.clock.seconds;
+  const round = 2 * Math.PI * 19;
+  // At the finish it comes to the middle, grows, and opens to say what is left.
+  const p = over ? spring({frame: frame - finish.at, fps: FPS, config: {damping: 15, stiffness: 120, mass: 0.8}}) : 0;
+  const mix = (from: number, to: number): number => from + (to - from) * p;
+  const opened = over ? interpolate(frame - finish.at, [3, 14], [0, 1], {...clamp, easing: Easing.out(Easing.cubic)}) : 0;
+  const after = over ? ` ${finish.text}` : '';
+  const afterSize = 60;
+  return (
+    <div style={{position: 'absolute', left: mix(PLACE.clock.left, PLACE.finish.x), top: mix(PLACE.clock.top, PLACE.finish.y), transform: `scale(${mix(1, PLACE.finish.scale).toFixed(4)}) translate(${(-50 * p).toFixed(3)}%, ${(-50 * p).toFixed(3)}%)`, transformOrigin: '0 0', height: 92, boxSizing: 'border-box', padding: '0 30px 0 22px', borderRadius: 46, display: 'flex', alignItems: 'center', backgroundColor: hurry ? 'rgba(142,31,67,0.86)' : `rgba(24,14,18,${mix(0.58, 0.72)})`, backdropFilter: 'blur(26px) saturate(1.5)', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.16)', color: COLOR.white, whiteSpace: 'pre'}}>
+      <svg viewBox="0 0 48 48" width={48} height={48} style={{marginRight: 16, flex: 'none'}}>
+        <circle cx={24} cy={24} r={19} fill="none" stroke={COLOR.white} strokeOpacity={0.24} strokeWidth={5} />
+        {over ? (
+          <path d="M15.5 24.5 L21.8 30.6 L32.8 18.6" fill="none" stroke={COLOR.white} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
+        ) : (
+          <circle cx={24} cy={24} r={19} fill="none" stroke={hurry ? COLOR.white : COLOR.rose} strokeWidth={5} strokeLinecap="round" strokeDasharray={`${round * share} ${round}`} transform="rotate(-90 24 24)" />
+        )}
+      </svg>
+      <span style={{fontFamily: FACE.plain, fontWeight: 600, fontSize: 58, lineHeight: 1, letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums'}}>{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
+      {over ? (
+        <span style={{display: 'block', overflow: 'hidden', width: setWord(after, 'italic').width * afterSize * opened, height: 92}}>
+          <span style={{...titleFace, display: 'block', fontStyle: 'italic', fontSize: afterSize, lineHeight: '88px', opacity: opened}}>{after}</span>
+        </span>
+      ) : null}
+    </div>
+  );
+};
+
+/** What is said, for a reel that shows it: plain white words that come as the voice says them. */
+const Captions: React.FC<{captions: Caption[]; frame: number}> = ({captions, frame}) => {
+  const page = captions.find((each) => frame >= each.at && frame < each.until);
+  if (!page) return null;
+  const {centre, y, high, width} = PLACE.captions;
+  return (
+    <div style={{position: 'absolute', left: centre - width / 2, top: page.high ? high : y, width, transform: 'translateY(-50%)', textAlign: 'center', fontFamily: FACE.plain, fontWeight: 700, fontSize: 82, lineHeight: 1.12, letterSpacing: '-0.02em', color: COLOR.white, textShadow: '0 2px 24px rgba(24,14,18,0.6), 0 0 4px rgba(24,14,18,0.5)'}}>
+      {page.words.map((word, i) => <span key={i} style={{opacity: frame < word.at ? 0 : 1}}>{i ? ' ' : ''}{word.text}</span>)}
+    </div>
+  );
 };
 
 export const ReelVideo: React.FC<ReelProps> = (props) => {
   const frame = useCurrentFrame();
+  // A title with a small line over it opens the video or closes it. The time of what is only shown ahead would confuse.
+  const clocked = !shotAt(props.shots, frame).unclocked && !props.texts.some((text) => text.kind === 'title' && text.small !== undefined && frame >= text.at && frame < text.until);
   return (
     <AbsoluteFill>
       <Picture key={frame} props={props} frame={frame} />
-      {props.texts.filter((text) => frame >= text.at && frame < text.until).map((text) => <Text key={`${text.kind}-${text.at}`} text={text} frame={frame} />)}
       <Captions captions={props.captions} frame={frame} />
-      {/* The hook shows what is to come, so its time would only confuse: the clock starts after it. */}
-      {props.texts.some((text) => text.kind === 'title' && frame >= text.at && frame < text.until) ? null : <Clock props={props} frame={frame} />}
+      {clocked ? <Clock props={props} frame={frame} /> : null}
     </AbsoluteFill>
   );
 };
