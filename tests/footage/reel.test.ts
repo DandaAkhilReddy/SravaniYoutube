@@ -177,6 +177,18 @@ describe('a reel on the beat', () => {
   });
 });
 
+describe('a file for a song that is added later', () => {
+  it('has no effect with a note of its own, only the ones that are air or a knock', () => {
+    const samples = SAMPLE_RATE * 6;
+    const power = (sound: string, music: boolean): number => mixReel({samples, sounds: [{seconds: 3, sound: sound as 'pop'}], quiet: [{from: 0, to: 6}]}, 100, null, {music})[0].slice(SAMPLE_RATE, SAMPLE_RATE * 5).reduce((sum, x) => sum + x * x, 0);
+    for (const sound of ['pop', 'ding', 'tick', 'riser', 'crickets']) {
+      expect(power(sound, false), sound).toBe(0);
+      expect(power(sound, true), sound).toBeGreaterThan(0.01);
+    }
+    for (const sound of ['whoosh', 'thud', 'rewind']) expect(power(sound, false), sound).toBeGreaterThan(0.01);
+  });
+});
+
 describe('a composed track', () => {
   // A click on every beat, each louder than the last, at a tempo a little off the video's and starting 0.03 s in.
   const own = 60 / 101;

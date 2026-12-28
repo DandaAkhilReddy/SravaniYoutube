@@ -5,14 +5,6 @@
   "bpm": 104,
   "onBeat": true,
   "captions": false,
-  "music": {
-    "dance": {"file": ".cache/music/take-a/track.mp3", "firstBeat": 0.02, "bpm": 104.005, "tonic": 7, "parts": [{"at": 0, "from": 12}, {"at": 39, "from": 33}, {"at": 58, "from": 58}]},
-    "telugu": {
-      "file": ".cache/music/telugu-a/track.mp3", "firstBeat": 0.0436, "bpm": 104.012, "tonic": 9,
-      "parts": [{"at": 0, "from": 12}, {"at": 8, "from": 24}, {"at": 32, "from": 40}, {"at": 39, "from": 35}, {"at": 52, "from": 48}, {"at": 56, "from": 56}],
-      "sings": ["serum", "cream", "spare"]
-    }
-  },
   "lines": [
     {
       "id": "hook",

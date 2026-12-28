@@ -355,6 +355,9 @@ export function layTrack(samples: number, beatS: number, track: Track, stops: re
   return out;
 }
 
+/** Effects with a note of their own, or a rhythm. Under a song the owner adds later they would be out of tune, or out of time. */
+const WITH_A_NOTE: readonly SoundName[] = ['pop', 'ding', 'tick', 'riser', 'crickets'];
+
 /** The whole track of a reel: the voice where there is one, the beat under it, and the effects on their cues. */
 export function mixReel(timeline: Pick<ReelTimeline, 'samples' | 'sounds' | 'quiet'>, bpm: number, voice: Float32Array | null, options: {music: boolean; track?: Track | undefined} = {music: true}): Stereo {
   const {samples} = timeline;
@@ -387,6 +390,7 @@ export function mixReel(timeline: Pick<ReelTimeline, 'samples' | 'sounds' | 'qui
   const tonic = options.track?.tonic;
   const ding = tonic === undefined ? DING : [0, 7, 12].map((step) => 78 + ((tonic + 6) % 12) + step);
   for (const {seconds, sound} of timeline.sounds) {
+    if (!options.music && WITH_A_NOTE.includes(sound)) continue;
     const {make, early, gain} = EFFECTS[sound];
     if (!made.has(sound)) made.set(sound, make(ding));
     add(out, made.get(sound)!, seconds - early, gain * 0.5);
