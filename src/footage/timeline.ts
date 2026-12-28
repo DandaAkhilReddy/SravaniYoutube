@@ -78,7 +78,7 @@ export function estimateSpeech(line: Pick<ReelLine, 'say'>, grid?: Grid): LineSp
   return openBeats({seconds, cues, words}, grid).speech;
 }
 
-export type Framing = {x: number; y: number; zoom: number};
+export type Framing = {x: number; y: number; zoom: number; /** Wall added above the footage, as a share of its height. */ above?: number | undefined};
 export type Shot = Framing & {
   /** Its first frame in the video, and how many it has. */
   at: number;
@@ -89,22 +89,26 @@ export type Shot = Framing & {
   push: number;
   enter: 'cut' | 'flash' | 'bump' | 'whip' | 'zoom';
   backwards: boolean;
-  beside?: Framing & {from: number; to?: number};
+  /** Without the clock. */
+  unclocked?: true;
+  beside?: Framing & {from: number; to?: number | undefined};
 };
 export type Caption = {at: number; until: number; high?: true; words: Array<{text: string; at: number; until: number}>};
 export type OnScreen = {
   at: number;
   until: number;
-  kind: 'title' | 'label' | 'aside' | 'stamp' | 'halves' | 'confetti';
+  kind: 'title' | 'halves' | 'finish';
   text: string;
   small?: string;
-  place?: 'left' | 'right' | 'both' | 'wall' | 'across';
-  high?: true;
-  /** What is added to an aside, and when. */
-  parts?: Array<{text: string; at: number}>;
+  /** How many times a title is written, and how many of those were there before it, because the last one said the same. */
+  times?: number;
+  kept?: number;
+  door?: true;
+  dark?: true;
+  reach?: number;
 };
 /** What is drawn behind the person, so that the frames under it need a matte. */
-export const isBehind = (text: Pick<OnScreen, 'kind'>): boolean => text.kind === 'title' || text.kind === 'label' || text.kind === 'confetti';
+export const isBehind = (text: Pick<OnScreen, 'kind'>): boolean => text.kind !== 'finish';
 /** The file with the matte of a frame, where the composition finds it. */
 export const matteName = (frame: number): string => `matte/${String(frame).padStart(5, '0')}.png`;
 export type SoundCue = {seconds: number; sound: SoundName};
@@ -122,14 +126,12 @@ export type ReelTimeline = {
   sounds: SoundCue[];
   /** Stretches without music, in seconds. */
   quiet: Array<{from: number; to: number}>;
-  /** Seconds on the clock when the recording starts, and when the video's last shot ends. */
+  /** Seconds on the clock when the recording starts. */
   clock: {seconds: number};
-  /** The music's beat, in seconds, when the cut follows it. */
-  beat: number | null;
 };
 
 /** What the composition is given. */
-export type ReelProps = Omit<ReelTimeline, 'samples' | 'speech' | 'sounds' | 'subtitles'> & {picture: string};
+export type ReelProps = Omit<ReelTimeline, 'samples' | 'speech' | 'sounds' | 'subtitles' | 'quiet'> & {picture: string};
 
 const toFrame = (seconds: number): number => Math.round(seconds * FPS);
 /** A cut lands a frame before its word: on the same frame it is felt as late. */
@@ -236,25 +238,22 @@ export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSecon
       if (frames < MIN_SHOT_FRAMES) throw new Error(`Line "${line.id}": the shot at ${shot.at} lasts ${frames} frames, too short to see. Move its cue, or the next one's.`);
       const last = shot.to ?? shot.from + ((shot.speed ?? 1) * (frames - 1)) / FPS;
       if (last > footageSeconds + 0.05) throw new Error(`Line "${line.id}": the shot at ${shot.at} runs to ${last.toFixed(1)} s, past the end of the footage (${footageSeconds.toFixed(1)} s).`);
-      shots.push({at, frames, from: shot.from, to: Math.min(last, footageSeconds), x: shot.x, y: shot.y, zoom: shot.zoom, push: shot.push, enter: shot.enter, backwards: last < shot.from, ...(shot.beside ? {beside: shot.beside} : {})});
+      shots.push({at, frames, from: shot.from, to: Math.min(last, footageSeconds), x: shot.x, y: shot.y, zoom: shot.zoom, ...(shot.above ? {above: shot.above} : {}), push: shot.push, enter: shot.enter, backwards: last < shot.from, ...(shot.clock ? {} : {unclocked: true as const}), ...(shot.beside ? {beside: shot.beside} : {})});
     });
 
-    let aside: OnScreen | null = null;
     for (const text of line.texts) {
       const at = text.at === '@start' ? toFrame(start) : Math.max(toFrame(start), toFrame(drawn(text.at)) - CUT_EARLY);
       const small = text.small !== undefined ? {small: text.small} : {};
-      if (text.kind === 'label') {
-        // A label stays until the next one, or until an empty one takes it away.
-        for (const open of texts) if (open.kind === 'label' && open.until < 0) open.until = at;
-        if (text.text !== '') texts.push({kind: 'label', text: text.text, ...small, place: text.place, at, until: -1});
-      } else if (text.kind === 'aside') {
-        if (text.joins && aside) aside.parts!.push({text: text.text, at});
-        else {
-          if (aside) aside.until = at;
-          aside = text.text === '' ? null : {kind: 'aside', text: text.text, parts: [{text: text.text, at}], ...(text.high ? {high: true as const} : {}), at, until: toFrame(end)};
-          if (aside) texts.push(aside);
-        }
-      } else texts.push({kind: text.kind, text: text.text, ...small, at, until: toFrame(end)});
+      if (text.kind !== 'title') {
+        texts.push({kind: text.kind, text: text.text, ...small, at, until: toFrame(end)});
+        continue;
+      }
+      const last = texts.findLast((each) => each.kind === 'title');
+      const open = last !== undefined && last.until < 0;
+      if (open) last.until = at;
+      if (text.text === '' && text.small === undefined) continue;
+      const kept = open && last.text === text.text ? Math.min(last.times!, text.times) : 0;
+      texts.push({kind: 'title', text: text.text, ...small, times: text.times, kept, ...(text.place === 'door' ? {door: true as const} : {}), ...(text.dark ? {dark: true as const} : {}), ...(text.reach < 1 ? {reach: text.reach} : {}), at, until: -1});
     }
     for (const {at, sound, every} of line.sounds) {
       if (every === undefined) sounds.push({seconds: drawn(at), sound});
@@ -279,7 +278,7 @@ export function planReel(reel: Reel, speech: readonly LineSpeech[], footageSecon
 
   const frames = toFrame(starts.at(-1)!);
   for (const text of texts) if (text.until < 0) text.until = frames;
-  return {frames, samples: (frames * SAMPLE_RATE) / FPS, speech: spoken, shots, subtitles, captions, texts, sounds, quiet, clock: {seconds: reel.clock.seconds}, beat: reel.onBeat ? beatLength(frames / FPS, reel.bpm) : null};
+  return {frames, samples: (frames * SAMPLE_RATE) / FPS, speech: spoken, shots, subtitles, captions, texts, sounds, quiet, clock: {seconds: reel.clock.seconds}};
 }
 
 /** The shot on screen at a frame. */
@@ -296,11 +295,11 @@ export function footageAt(shots: readonly Shot[], frame: number): number {
 export const CLOCK_ROLL = 7;
 
 /**
- * What the clock reads at a frame, in whole seconds: the time really left in the recording, run through at each cut. It
- * stops when the stamp comes down, on what it read just before.
+ * What the clock reads at a frame, in whole seconds: the time really left in the recording, run through at each cut. At
+ * the finish it stops, on what it read just before.
  */
 export function clockAt(props: Pick<ReelTimeline, 'shots' | 'clock' | 'texts'>, frame: number): number {
-  const stopped = props.texts.find((text) => text.kind === 'stamp');
+  const stopped = props.texts.find((text) => text.kind === 'finish');
   if (stopped !== undefined && stopped.at > 0 && frame >= stopped.at) return clockAt(props, stopped.at - 1);
   const shot = shotAt(props.shots, frame);
   const left = props.clock.seconds - footageAt(props.shots, frame);

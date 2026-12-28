@@ -16,11 +16,12 @@
   },
   "dependencies": {
     "@elevenlabs/elevenlabs-js": "2.80.0",
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource-variable/noto-serif-display": "6.0.1",
     "@fontsource/anek-devanagari": "5.3.0",
     "@fontsource/anek-latin": "5.3.0",
     "@fontsource/anek-telugu": "5.3.0",
     "@fontsource/baloo-2": "6.0.1",
-    "@fontsource/instrument-serif": "6.0.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/shantell-sans": "5.3.0",
     "@remotion/bundler": "4.0.547",

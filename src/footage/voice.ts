@@ -188,15 +188,15 @@ export async function polish(take: Float32Array): Promise<Float32Array> {
   return out;
 }
 
-/** The voice, line by line, where the timeline has it, at the level the mix is made for. */
-export function placeLines({pieces, take}: Spoken, timeline: Pick<ReelTimeline, 'samples' | 'speech'>): Float32Array {
+/** The voice, line by line, where the timeline has it, at the level the mix is made for. Not the lines in `unsaid`. */
+export function placeLines({pieces, take}: Spoken, timeline: Pick<ReelTimeline, 'samples' | 'speech'>, unsaid: readonly string[] = []): Float32Array {
   const out = new Float32Array(timeline.samples);
   const fade = Math.round(0.008 * SAMPLE_RATE);
   let sum = 0;
   let loud = 0;
   for (const x of take) if (Math.abs(x) > 0.01) [sum, loud] = [sum + x * x, loud + 1];
   const gain = loud === 0 ? 1 : 10 ** (-17 / 20) / Math.sqrt(sum / loud);
-  pieces.forEach((piece) => {
+  pieces.filter((piece) => !unsaid.includes(timeline.speech[piece.line]!.id)).forEach((piece) => {
     const from = Math.round(piece.from * SAMPLE_RATE);
     const length = Math.min(take.length, Math.round(piece.to * SAMPLE_RATE)) - from;
     const target = Math.round((timeline.speech[piece.line]!.at + piece.at) * SAMPLE_RATE);
