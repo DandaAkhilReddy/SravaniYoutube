@@ -70,6 +70,11 @@ const Picture: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) =>
   const behind = props.texts.filter((text) => isBehind(text) && frame >= text.at && frame < text.until);
   const {ready, canvas, onVideoFrame} = usePerson(behind.length > 0, frame);
   const {scale, aside, blur} = camera(props, frame);
+  // The wall is a little darker at the top, behind white letters. It darkens slowly with the first of them that comes in the
+  // middle of a shot, or the room would seem to flicker.
+  const white = props.texts.filter((text) => isBehind(text) && !text.dark);
+  const comes = (text: OnScreen): boolean => text.at > shot.at && !white.some((other) => other.until === text.at);
+  const shade = Math.max(0, ...behind.filter((text) => !text.dark).map((text) => (comes(text) ? interpolate(frame - text.at, [-1, 8], [0, 1], clamp) : 1)));
   const flash = shot.enter === 'flash' ? interpolate(into, [0, 6], [0.9, 0], {...clamp, easing: Easing.out(Easing.quad)}) : 0;
   const moved: React.CSSProperties = {
     transform: `translateX(${(aside * 100).toFixed(3)}%) scale(${scale.toFixed(5)})`,
@@ -86,8 +91,7 @@ const Picture: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) =>
       <AbsoluteFill style={moved}>
         {ready ? <OffthreadVideo src={staticFile(props.picture)} muted style={{width: '100%', height: '100%'}} {...(onVideoFrame ? {onVideoFrame} : {})} /> : null}
       </AbsoluteFill>
-      {/* The wall is a little darker at the top, behind white letters. The person in front of it is not. */}
-      {behind.some((text) => !text.dark) ? <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(30,18,22,0.36) 0%, rgba(30,18,22,0.2) 16%, rgba(30,18,22,0) 38%)'}} /> : null}
+      {shade > 0 ? <AbsoluteFill style={{opacity: shade, background: 'linear-gradient(180deg, rgba(30,18,22,0.36) 0%, rgba(30,18,22,0.2) 16%, rgba(30,18,22,0) 38%)'}} /> : null}
       {behind.map((text) => <Behind key={`${text.kind}-${text.at}`} text={text} frame={frame} />)}
       {canvas ? <AbsoluteFill style={moved}>{canvas}</AbsoluteFill> : null}
       {shot.beside ? <div style={{position: 'absolute', left: 538, top: 0, width: 4, height: 1920, backgroundColor: COLOR.white}} /> : null}
@@ -206,14 +210,17 @@ const Clock: React.FC<{props: ReelProps; frame: number}> = ({props, frame}) => {
   const hurry = !over && left <= 60;
   const share = left / props.clock.seconds;
   const round = 2 * Math.PI * 19;
-  // At the finish it comes to the middle, grows, and opens to say what is left.
-  const p = over ? spring({frame: frame - finish.at, fps: FPS, config: {damping: 15, stiffness: 120, mass: 0.8}}) : 0;
-  const mix = (from: number, to: number): number => from + (to - from) * p;
-  const opened = over ? interpolate(frame - finish.at, [3, 14], [0, 1], {...clamp, easing: Easing.out(Easing.cubic)}) : 0;
+  // At the finish it is in the middle, and larger, and opens to say what is left. It does not travel there, over a face.
+  const since = over ? frame - finish.at : 0;
+  const grown = PLACE.finish.scale * (0.8 + 0.2 * spring({frame: since + 1, fps: FPS, config: {damping: 13, stiffness: 140, mass: 0.8}}));
+  const place: React.CSSProperties = over
+    ? {left: PLACE.finish.x, top: PLACE.finish.y, transform: `translate(-50%, -50%) scale(${grown.toFixed(4)})`, opacity: interpolate(since, [-1, 4], [0, 1], clamp)}
+    : PLACE.clock;
+  const opened = interpolate(since, [2, 13], [0, 1], {...clamp, easing: Easing.out(Easing.cubic)});
   const after = over ? ` ${finish.text}` : '';
   const afterSize = 60;
   return (
-    <div style={{position: 'absolute', left: mix(PLACE.clock.left, PLACE.finish.x), top: mix(PLACE.clock.top, PLACE.finish.y), transform: `scale(${mix(1, PLACE.finish.scale).toFixed(4)}) translate(${(-50 * p).toFixed(3)}%, ${(-50 * p).toFixed(3)}%)`, transformOrigin: '0 0', height: 92, boxSizing: 'border-box', padding: '0 30px 0 22px', borderRadius: 46, display: 'flex', alignItems: 'center', backgroundColor: hurry ? 'rgba(142,31,67,0.86)' : `rgba(24,14,18,${mix(0.58, 0.72)})`, backdropFilter: 'blur(26px) saturate(1.5)', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.16)', color: COLOR.white, whiteSpace: 'pre'}}>
+    <div style={{position: 'absolute', ...place, height: 92, boxSizing: 'border-box', padding: '0 30px 0 22px', borderRadius: 46, display: 'flex', alignItems: 'center', backgroundColor: hurry ? 'rgba(142,31,67,0.86)' : over ? 'rgba(24,14,18,0.72)' : 'rgba(24,14,18,0.58)', backdropFilter: 'blur(26px) saturate(1.5)', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.16)', color: COLOR.white, whiteSpace: 'pre'}}>
       <svg viewBox="0 0 48 48" width={48} height={48} style={{marginRight: 16, flex: 'none'}}>
         <circle cx={24} cy={24} r={19} fill="none" stroke={COLOR.white} strokeOpacity={0.24} strokeWidth={5} />
         {over ? (

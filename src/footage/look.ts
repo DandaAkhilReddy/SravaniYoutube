@@ -23,7 +23,7 @@ export const PLACE = {
   door: {x: 540, y: 850, width: 560},
   small: {size: 44, spacing: 0.34, gap: 38},
   clock: {left: 48, top: 512},
-  finish: {x: 540, y: 1196, scale: 2.1},
+  finish: {x: 540, y: 1196, scale: 1.8},
   captions: {centre: 540, y: 1300, high: 1090, width: 900},
 } as const;
 
